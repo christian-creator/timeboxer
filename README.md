@@ -40,17 +40,28 @@ Replace both placeholders and save. The publishable key is designed to be public
 
 Any other static host (Netlify, Cloudflare Pages, a university web server) works the same way: upload `index.html`.
 
-## 4. Tell Supabase where the site lives
+## 4. Switch off email confirmation (needed for username login)
 
-In Supabase, open **Authentication > URL Configuration** and set **Site URL** to your site address from step 3. This makes the links in confirmation and password-reset emails point back to your planner.
+The planner signs you in with a **username and password**, no email. Supabase itself always needs an email-shaped login, so the page quietly turns your username into `username@timeboxer.local` behind the scenes. No email is ever sent, so Supabase must not wait for one:
+
+In Supabase, open **Authentication > Sign In / Providers > Email** and turn **Confirm email** off. Save.
 
 ## 5. Create your account
 
-1. Open your site and click **Create an account**. Enter email and password (at least 6 characters).
-2. Supabase sends a confirmation email. Click the link, then sign in.
-3. On every other PC, open the same address and sign in. You stay signed in on each browser until you sign out.
+1. Open your site and click **Create an account**. Choose a username (3 to 30 letters, numbers, dots, dashes or underscores) and a password (at least 6 characters). You are signed in straight away.
+2. On every other PC, open the same address and sign in with the same username and password. You stay signed in on each browser until you sign out.
 
-Optional, recommended once your account exists: in **Authentication > Sign In / Providers**, turn off **Allow new users to sign up**, so nobody else can create accounts on your project. Other accounts could never see your data anyway.
+Recommended once your account exists: in **Authentication > Sign In / Providers**, turn off **Allow new users to sign up**, so nobody else can create accounts on your project. Other accounts could never see your data anyway.
+
+**Forgotten password.** With no email there is no reset link. You can set a new one in the Supabase **SQL Editor** (replace the username and the password):
+
+```sql
+update auth.users
+set encrypted_password = crypt('your-new-password', gen_salt('bf'))
+where email = 'yourusername@timeboxer.local';
+```
+
+Do not delete the user to start over: deleting a user also deletes that user's planner data.
 
 ## Good to know
 

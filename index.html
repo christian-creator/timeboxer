@@ -7,8 +7,8 @@
 <script>
 /* ====== SETUP: paste your two Supabase values here (see README.md) ====== */
 window.TIMEBOX_CONFIG = {
-  url: "PASTE_PROJECT_URL_HERE",        // looks like https://abcdefgh.supabase.co
-  key: "PASTE_PUBLISHABLE_KEY_HERE"     // starts with sb_publishable_  (never the secret key)
+  url: "https://qpcykczmmrjlguadgada.supabase.co",        // looks like https://abcdefgh.supabase.co
+  key: "sb_publishable_k05oN7nlE56orkyNtvAl5A_Jp5CdGXR"     // starts with sb_publishable_  (never the secret key)
 };
 </script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -63,11 +63,11 @@ button{cursor:pointer;background:none;border:0;padding:0}
   <form class="authcard" id="aform">
     <div class="brand"><i style="width:14px;height:14px;border:2.5px solid var(--accent);border-radius:4px;display:block"></i>Timebox</div>
     <h1 id="atitle">Sign in</h1>
-    <label class="field"><span class="label">Email</span><input type="email" id="aemail" autocomplete="username" required></label>
+    <label class="field"><span class="label">Username</span><input type="text" id="aemail" autocomplete="username" autocapitalize="none" spellcheck="false" pattern="[A-Za-z0-9._\-]{3,30}" title="3 to 30 letters, numbers, dots, dashes or underscores" required></label>
     <label class="field"><span class="label">Password</span><input type="password" id="apass" autocomplete="current-password" minlength="6" required></label>
     <button class="primary" id="ago" type="submit">Sign in</button>
     <p class="amsg" id="amsg" role="status"></p>
-    <div class="authlinks"><button type="button" id="aswap">Create an account</button><button type="button" id="aforgot">Forgot password?</button></div>
+    <div class="authlinks"><button type="button" id="aswap">Create an account</button><button type="button" id="aforgot" hidden>Forgot password?</button></div>
   </form>
 </div>
 <div class="wrap" id="app" hidden>
@@ -545,25 +545,25 @@ function setMode(m){mode=m;
   $("ago").textContent={in:"Sign in",up:"Create account",reset:"Email me a reset link",newpw:"Save new password"}[m];
   var e=$("aemail"),p=$("apass");e.parentNode.hidden=m==="newpw";e.required=m!=="newpw";
   p.parentNode.hidden=m==="reset";p.required=m!=="reset";p.autocomplete=m==="in"?"current-password":"new-password";p.value="";
-  $("aswap").textContent=m==="in"?"Create an account":"Back to sign in";$("aswap").hidden=m==="newpw";$("aforgot").hidden=m!=="in";authMsg("")}
+  $("aswap").textContent=m==="in"?"Create an account":"Back to sign in";$("aswap").hidden=m==="newpw";$("aforgot").hidden=true;authMsg("")}
 function showAuth(){$("app").hidden=true;$("auth").hidden=false}
 function enter(session){if(!session||recovering)return;$("auth").hidden=true;$("app").hidden=false;if(started)return;started=true;start(session.user)}
 function start(user){
-  remote={sb:sb,uid:user.id};PFX=user.id+":";$("whoami").textContent=user.email||"Signed in";
+  remote={sb:sb,uid:user.id};PFX=user.id+":";$("whoami").textContent=(user.email||"Signed in").replace("@timeboxer.local","");
   var lb=ls("tb:board");board=lb&&lb.projects?normBoard(lb):exampleBoard();days={};fetched={};dirty={};
   loadDay(cur);renderDay();renderProjects();route();status();loadBoard()}
 $("aswap").onclick=function(){setMode(mode==="in"?"up":"in")};
 $("aforgot").onclick=function(){setMode("reset")};
 $("aform").addEventListener("submit",function(ev){ev.preventDefault();if(!sb)return;
-  var email=$("aemail").value.trim(),pw=$("apass").value,btn=$("ago"),here=location.origin+location.pathname,m=mode;
+  var uname=$("aemail").value.trim().toLowerCase(),email=uname+"@timeboxer.local",pw=$("apass").value,btn=$("ago"),here=location.origin+location.pathname,m=mode;
   btn.disabled=true;authMsg("");
   var p=m==="in"?sb.auth.signInWithPassword({email:email,password:pw})
     :m==="up"?sb.auth.signUp({email:email,password:pw,options:{emailRedirectTo:here}})
     :m==="reset"?sb.auth.resetPasswordForEmail(email,{redirectTo:here})
     :sb.auth.updateUser({password:pw});
   p.then(function(r){btn.disabled=false;
-    if(r.error){authMsg(r.error.message==="Invalid login credentials"?"Wrong email or password.":r.error.message,true);return}
-    if(m==="up"&&!(r.data&&r.data.session)){setMode("in");authMsg("Almost done. Open the confirmation email sent to "+email+", then sign in here.")}
+    if(r.error){var em=r.error.message||"";authMsg(/Invalid login/i.test(em)?"Wrong username or password.":/already registered/i.test(em)?"That username is taken.":/not confirmed/i.test(em)?"This account is waiting for email confirmation. Turn off Confirm email in Supabase (see README), then create the account again.":em,true);return}
+    if(m==="up"&&!(r.data&&r.data.session)){setMode("in");authMsg("Supabase is still asking for email confirmation. Turn off Confirm email in Supabase (see README), then create the account again.",true)}
     else if(m==="reset"){setMode("in");authMsg("Check your email for a reset link.")}
     else if(m==="newpw"){recovering=false;setMode("in");sb.auth.getSession().then(function(x){enter(x.data.session)})}
   },function(){btn.disabled=false;authMsg("Could not reach the server. Check your connection and try again.",true)})});
