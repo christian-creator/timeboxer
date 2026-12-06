@@ -80,14 +80,16 @@ button{cursor:pointer;background:none;border:0;padding:0}
 <div class="wrap" id="app" hidden>
 
 <style>
-.top{display:flex;align-items:center;gap:16px;flex-wrap:wrap;padding:20px 0 18px}
-.brand{font:700 20px/1 var(--display);letter-spacing:-.01em;margin-right:auto;display:flex;align-items:center;gap:9px}
+.top{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:16px;padding:20px 0 18px}
+.topright{display:flex;justify-content:flex-end;align-items:center;gap:14px;min-width:0}
+@media (max-width:640px){.top{grid-template-columns:minmax(0,1fr) auto}.top .tabs{grid-row:2;grid-column:1/-1;justify-self:center}}
+.brand{font:700 20px/1 var(--display);letter-spacing:-.01em;justify-self:start;display:flex;align-items:center;gap:9px}
 .ver{font:400 11px var(--mono);color:var(--muted);letter-spacing:0;align-self:flex-end;margin-bottom:1px}
 .brand i{width:14px;height:14px;border:2.5px solid var(--accent);border-radius:4px;display:block}
 .tabs{display:flex;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:3px;gap:2px}
 .tabs a{padding:6px 14px;border-radius:7px;text-decoration:none;color:var(--muted);font-weight:500}
 .tabs a[aria-current=page]{background:var(--ink);color:var(--bg)}
-.status{font:400 11px/1 var(--mono);color:var(--muted);display:flex;align-items:center;gap:6px;min-width:150px;justify-content:flex-end}
+.status{font:400 11px/1 var(--mono);color:var(--muted);display:flex;align-items:center;gap:6px;justify-content:flex-end;white-space:nowrap}
 .status::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--accent)}
 .status[data-s=saving]::before{background:var(--muted)}
 .status[data-s=local]::before{background:#c9952b}
@@ -99,6 +101,7 @@ button{cursor:pointer;background:none;border:0;padding:0}
     <a href="#projects" id="tab-projects">Projects</a>
     <a href="#calendar" id="tab-calendar">Calendar</a>
   </nav>
+  <div class="topright">
   <div class="status" id="status" data-s="saving" role="status">Loading</div>
   <details class="acct" id="acct"><summary>Account</summary><div>
     <span id="whoami"></span>
@@ -110,6 +113,7 @@ button{cursor:pointer;background:none;border:0;padding:0}
     <button type="button" id="bout">Sign out</button>
     <input type="file" id="bfile" accept="application/json,.json" hidden>
   </div></details>
+  </div>
 </header>
 
 <style>
@@ -395,7 +399,7 @@ function h(tag,attrs,kids){var e=document.createElement(tag);for(var k in attrs|
   (kids||[]).forEach(function(c){if(c)e.appendChild(c)});return e}
 
 /* ---------- state ---------- */
-var VERSION="0.17";
+var VERSION="0.18";
 [].forEach.call(document.querySelectorAll(".ver"),function(e){e.textContent="v"+VERSION});
 var MAXDEPTH=4;
 var FONTS=["notion","roboto","classic"];
