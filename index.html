@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Timebox Planner</title>
+<title>Timeboxer</title>
 <script>
 /* ====== SETUP: paste your two Supabase values here (see README.md) ====== */
 window.TIMEBOX_CONFIG = {
@@ -61,7 +61,7 @@ button{cursor:pointer;background:none;border:0;padding:0}
 </style>
 <div class="auth" id="auth" hidden>
   <form class="authcard" id="aform">
-    <div class="brand"><i style="width:14px;height:14px;border:2.5px solid var(--accent);border-radius:4px;display:block"></i>Timebox</div>
+    <div class="brand"><i style="width:14px;height:14px;border:2.5px solid var(--accent);border-radius:4px;display:block"></i>Timeboxer</div>
     <h1 id="atitle">Sign in</h1>
     <label class="field"><span class="label">Username</span><input type="text" id="aemail" autocomplete="username" autocapitalize="none" spellcheck="false" pattern="[A-Za-z0-9._\-]{3,30}" title="3 to 30 letters, numbers, dots, dashes or underscores" required></label>
     <label class="field"><span class="label">Password</span><input type="password" id="apass" autocomplete="current-password" minlength="6" required></label>
@@ -85,7 +85,7 @@ button{cursor:pointer;background:none;border:0;padding:0}
 .status[data-s=local]::before{background:#c9952b}
 </style>
 <header class="top">
-  <div class="brand"><i></i>Timebox</div>
+  <div class="brand"><i></i>Timeboxer</div>
   <nav class="tabs" aria-label="Views">
     <a href="#day" id="tab-day">Day</a>
     <a href="#projects" id="tab-projects">Projects</a>
@@ -95,6 +95,7 @@ button{cursor:pointer;background:none;border:0;padding:0}
   <button class="btn" type="button" id="bexport" title="Download all your data as a .json file">&darr; Download .json</button>
   <details class="acct" id="acct"><summary>Account</summary><div>
     <span id="whoami"></span>
+    <button type="button" id="bstats">Statistics</button>
     <button type="button" id="bimport">Restore from backup</button>
     <button type="button" id="bout">Sign out</button>
     <input type="file" id="bfile" accept="application/json,.json" hidden>
@@ -140,6 +141,9 @@ button{cursor:pointer;background:none;border:0;padding:0}
 .hr input{padding:6px 9px;height:100%}
 .hr input:focus{background:var(--hover);outline:2px solid var(--accent);outline-offset:-2px;border-radius:0}
 .hr input:not(:placeholder-shown){background:var(--accent-soft);font-weight:500}
+.hr input.selcell{background:var(--accent-soft);box-shadow:inset 0 0 0 2px var(--accent)}
+.grid.dragging input{cursor:cell;user-select:none;-webkit-user-select:none}
+.schedhint{color:var(--muted);font-size:12.5px;margin:8px 0 2px}
 .hr input.now{box-shadow:inset 0 3px 0 var(--accent)}
 .row{position:relative}
 .menu{position:absolute;left:0;right:0;top:100%;z-index:5;background:var(--surface);border:1px solid var(--line);border-radius:10px;box-shadow:0 10px 28px rgba(0,0,0,.10);padding:6px;display:flex;flex-direction:column}
@@ -172,6 +176,7 @@ button{cursor:pointer;background:none;border:0;padding:0}
         <span class="range"><select id="hstart" aria-label="Schedule starts"></select>&ndash;<select id="hend" aria-label="Schedule ends"></select></span>
       </div>
       <div id="slots"></div>
+      <p class="schedhint">Drag across cells (or Shift+click) to select several, then type once to fill them all.</p>
     </section>
   </div>
 </main>
@@ -215,6 +220,22 @@ button{cursor:pointer;background:none;border:0;padding:0}
 .mc button.sel{background:var(--accent);color:#fff}
 .popfoot{display:flex;justify-content:space-between;font-size:13px;color:var(--muted)}
 .popfoot button:hover{color:var(--ink)}
+.del.finbtn:hover{color:var(--accent)}
+.finhead{margin:28px 0 4px;font:700 18px var(--display)}
+.finrow{display:flex;gap:14px;align-items:center;flex-wrap:wrap;padding:10px 14px;border:1px solid var(--line);border-radius:10px;margin-top:8px}
+.finrow b{flex:1;min-width:120px;font-weight:600;overflow-wrap:anywhere}
+.modal{position:fixed;inset:0;background:rgba(23,32,29,.35);display:grid;place-items:center;padding:16px;z-index:20}
+.modalcard{background:#fff;border-radius:16px;width:100%;max-width:600px;max-height:90vh;overflow:auto;padding:22px 24px;display:flex;flex-direction:column;gap:14px}
+.modalcard header{display:flex;justify-content:space-between;align-items:center}
+.modalcard h2{font:700 24px var(--display);letter-spacing:-.02em;margin:0}
+.tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+@media (max-width:520px){.tiles{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.tile{border:1px solid var(--line);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:6px}
+.tile b{font:700 26px/1 var(--display);font-variant-numeric:tabular-nums}
+.prow{display:grid;grid-template-columns:minmax(0,1fr) 110px auto;gap:12px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
+.prow .bar{margin:0}
+.prow span:first-child{overflow-wrap:anywhere}
+.statnote{color:var(--muted);font-size:13px;margin:0}
 .addtask{color:var(--muted);padding:6px 0;font-size:14px}
 .addtask:hover{color:var(--accent)}
 .del{font:400 11px var(--mono);color:var(--muted);white-space:nowrap}
@@ -228,6 +249,7 @@ button{cursor:pointer;background:none;border:0;padding:0}
   </div>
   <p class="hint"><kbd>Enter</kbd> new task &nbsp; <kbd>Tab</kbd> nest &nbsp; <kbd>Shift</kbd>+<kbd>Tab</kbd> un-nest &nbsp; <kbd>Backspace</kbd> on an empty task removes it</p>
   <div class="board" id="board"></div>
+  <div id="finished"></div>
 </main>
 
 <style>
@@ -264,6 +286,12 @@ button{cursor:pointer;background:none;border:0;padding:0}
 </main>
 </div>
 
+<div class="modal" id="stats" hidden>
+  <div class="modalcard" role="dialog" aria-modal="true" aria-labelledby="stattitle">
+    <header><h2 id="stattitle">Statistics</h2><button type="button" class="btn" id="statclose">Close</button></header>
+    <div id="statbody"></div>
+  </div>
+</div>
 <script>
 (function(){
 "use strict";
@@ -293,7 +321,7 @@ function normTask(t){var o={id:t.id||uid(),t:String(t.t||""),d:!!t.d,l:Math.max(
   if(/^[lmh]$/.test(t.s||""))o.s=t.s;if(/^\d{4}-\d\d-\d\d$/.test(t.due||""))o.due=t.due;return o}
 function normBoard(x){x=x||{};var st=x.settings||{};
   return {example:!!x.example,settings:{start:+st.start>=0&&+st.start<24?+st.start:6,end:+st.end>0&&+st.end<=24?+st.end:22},
-    projects:(x.projects||[]).map(function(p){return {id:p.id||uid(),name:String(p.name||""),
+    projects:(x.projects||[]).map(function(p){return {id:p.id||uid(),name:String(p.name||""),done:!!p.done,fin:/^\d{4}-\d\d-\d\d$/.test(p.fin||"")?p.fin:"",
       tasks:(p.tasks||[]).map(function(t){return normTask(t)})}})}}
 function exampleBoard(){var d3=new Date();d3.setDate(d3.getDate()+3);return {example:true,settings:{start:6,end:22},projects:[{id:uid(),name:"Example project",tasks:[
   {id:uid(),t:"A main task",d:false,l:0},{id:uid(),t:"A nested step",d:true,l:1},{id:uid(),t:"Another nested step",d:false,l:1,s:"m",due:iso(d3)},
@@ -377,8 +405,15 @@ function blankSec(){
   row.appendChild(h("input",{type:"checkbox",class:"check",disabled:true,"aria-hidden":"true",style:"opacity:.35"}));
   row.appendChild(inp);return row}
 function grow(el){el.style.height="auto";el.style.height=Math.max(150,el.scrollHeight+2)+"px"}
+var sel=[],anchor=null,dragging=false;
+function slotKeys(){return [].map.call(document.querySelectorAll("#slots input"),function(i){return i.id.slice(4)}).sort()}
+function range(a,b){var ks=slotKeys(),i=ks.indexOf(a),j=ks.indexOf(b);if(i<0||j<0)return [b];if(i>j){var t=i;i=j;j=t}return ks.slice(i,j+1)}
+function setSel(ks){sel=ks;[].forEach.call(document.querySelectorAll("#slots input"),function(i){i.classList.toggle("selcell",ks.length>1&&ks.indexOf(i.id.slice(4))>=0)})}
+document.addEventListener("mouseup",function(){if(!dragging)return;dragging=false;$("slots").classList.remove("dragging");
+  if(sel.length>1){var a=$("sch-"+anchor);if(a)a.focus()}});
+document.addEventListener("mousedown",function(e){if(sel.length&&!(e.target.closest&&e.target.closest("#slots")))setSel([])});
 function renderSlots(){
-  var s=board.settings,D=day(),box=$("slots");box.textContent="";box.className="grid";
+  var s=board.settings,D=day(),box=$("slots");box.textContent="";box.className="grid";sel=[];dragging=false;
   var hs=$("hstart"),he=$("hend");
   if(!hs.options.length){for(var i=0;i<24;i++)hs.appendChild(h("option",{value:i,text:pad(i)+":00"}));
     for(var j=1;j<=24;j++)he.appendChild(h("option",{value:j,text:pad(j)+":00"}))}
@@ -391,8 +426,15 @@ function renderSlots(){
     var r=h("div",{class:"hr"},[h("time",{text:H})]);
     ["00","30"].forEach(function(m,col){var k=H+m;
       var inp=h("input",{type:"text",id:"sch-"+k,class:isToday&&k===nowKey?"now":"",value:D.sched[k]||"",placeholder:" ",autocomplete:"off","aria-label":H+":"+m,
-        oninput:function(){if(inp.value)day().sched[k]=inp.value;else delete day().sched[k];touch(cur)},
-        onkeydown:function(e){var n=e.key==="ArrowUp"?r.previousElementSibling:(e.key==="ArrowDown"||e.key==="Enter")?r.nextElementSibling:null;
+        oninput:function(){var ks=sel.length>1&&sel.indexOf(k)>=0?sel:[k];
+          ks.forEach(function(x){var el=$("sch-"+x);if(el&&el!==inp)el.value=inp.value;if(inp.value)day().sched[x]=inp.value;else delete day().sched[x]});touch(cur)},
+        onmousedown:function(e){if(e.button)return;
+          if(e.shiftKey&&anchor&&anchor!==k&&$("sch-"+anchor)){e.preventDefault();setSel(range(anchor,k));$("sch-"+anchor).focus();return}
+          anchor=k;dragging=true;setSel([k])},
+        onmouseenter:function(){if(!dragging||!anchor)return;setSel(range(anchor,k));
+          if(sel.length>1){var g=window.getSelection&&window.getSelection();if(g)g.removeAllRanges();box.classList.add("dragging")}},
+        onfocus:function(){if(!dragging&&sel.indexOf(k)<0)setSel([])},
+        onkeydown:function(e){if(e.key==="Escape"){setSel([]);return}var n=e.key==="ArrowUp"?r.previousElementSibling:(e.key==="ArrowDown"||e.key==="Enter")?r.nextElementSibling:null;
           var t=n&&n.querySelectorAll("input")[col];if(t){e.preventDefault();t.focus()}}});
       r.appendChild(inp)});
     box.appendChild(r)})}
@@ -401,7 +443,7 @@ function renderTasklist(){}
 var menu=h("div",{class:"menu"});
 function openTasks(q,self){var used={};day().top.concat(day().sec).forEach(function(r){if(r.t)used[r.t.trim().toLowerCase()]=1});
   q=q.trim().toLowerCase();var out=[];
-  board.projects.forEach(function(p){p.tasks.forEach(function(t){var x=t.t.trim(),lx=x.toLowerCase();
+  board.projects.forEach(function(p){if(p.done)return;p.tasks.forEach(function(t){var x=t.t.trim(),lx=x.toLowerCase();
     if(!t.d&&x&&!used[lx]&&(!q||lx.indexOf(q)>=0)&&out.length<8)out.push({t:t,p:p})})});return out}
 function hideMenu(){if(menu.parentNode)menu.parentNode.removeChild(menu)}
 function suggest(inp,row,pick){var items=[],sel=-1;
@@ -425,22 +467,31 @@ function syncDone(r){if(!r.ref)return;board.projects.forEach(function(p){p.tasks
 function subtreeEnd(tasks,i){var j=i+1;while(j<tasks.length&&tasks[j].l>tasks[i].l)j++;return j}
 function focusTask(id,end){var el=$("t-"+id);if(el){el.focus();var n=end===false?0:el.value.length;el.setSelectionRange(n,n)}}
 function changed(focusId){touch("board");renderProjects();renderTasklist();if(focusId)focusTask(focusId)}
+function delBtn(p){var del=h("button",{class:"del",text:"Delete","aria-label":"Delete project",onclick:function(){
+    if(!del.classList.contains("arm")){del.classList.add("arm");del.textContent="Really delete?";
+      setTimeout(function(){del.classList.remove("arm");del.textContent="Delete"},3000);return}
+    board.projects.splice(board.projects.indexOf(p),1);changed()}});return del}
 function renderProjects(){
   pop=null;popTask=null;renderCalendar();
-  var b=$("board");b.textContent="";
-  if(!board.projects.length){b.appendChild(h("p",{class:"hint",text:"No projects yet. Create one with New project."}));return}
-  board.projects.forEach(function(p){b.appendChild(projCard(p))})}
+  var b=$("board"),f=$("finished");b.textContent="";f.textContent="";
+  var act=board.projects.filter(function(p){return !p.done}),fin=board.projects.filter(function(p){return p.done});
+  if(!act.length)b.appendChild(h("p",{class:"hint",text:fin.length?"No active projects. Create one with New project.":"No projects yet. Create one with New project."}));
+  act.forEach(function(p){b.appendChild(projCard(p))});
+  if(fin.length){f.appendChild(h("h2",{class:"finhead",text:"Finished projects ("+fin.length+")"}));
+    fin.forEach(function(p){var n=p.tasks.filter(function(t){return t.t.trim()}).length;
+      f.appendChild(h("div",{class:"finrow"},[h("i",{class:"dot l"}),h("b",{text:p.name||"Untitled project"}),
+        h("span",{class:"count",text:n+(n===1?" task":" tasks")+(p.fin?" \u00B7 finished "+shortDate(p.fin):"")}),
+        h("button",{class:"del finbtn",text:"Reopen",onclick:function(){p.done=false;p.fin="";changed()}}),delBtn(p)]))})}}
 function projCard(p){
   var total=p.tasks.length,done=p.tasks.filter(function(t){return t.d}).length;
   var name=h("input",{type:"text",id:"p-"+p.id,value:p.name,placeholder:"Project name",autocomplete:"off","aria-label":"Project name",
     oninput:function(){p.name=name.value;touch("board")},
     onkeydown:function(e){if(e.key==="Enter"){e.preventDefault();if(p.tasks.length)focusTask(p.tasks[0].id);else addTask(p,p.tasks.length,0)}}});
-  var del=h("button",{class:"del",text:"Delete","aria-label":"Delete project",onclick:function(){
-    if(!del.classList.contains("arm")){del.classList.add("arm");del.textContent="Really delete?";
-      setTimeout(function(){del.classList.remove("arm");del.textContent="Delete"},3000);return}
-    board.projects.splice(board.projects.indexOf(p),1);changed()}});
+  var del=delBtn(p);
+  var finb=h("button",{class:"del finbtn",text:"Finish",title:"Mark the whole project as finished","aria-label":"Finish project",
+    onclick:function(){p.done=true;p.fin=iso(new Date());changed()}});
   var card=h("section",{class:"panel proj"},[
-    h("header",{},[name,board.example?h("span",{class:"tag",text:"Example"}):null,h("span",{class:"count",text:done+"/"+total}),del]),
+    h("header",{},[name,board.example?h("span",{class:"tag",text:"Example"}):null,h("span",{class:"count",text:done+"/"+total}),board.example?null:finb,del]),
     h("div",{class:"bar"},[h("i",{style:"width:"+(total?Math.round(100*done/total):0)+"%"})])]);
   p.tasks.forEach(function(t,i){card.appendChild(taskRow(p,t,i))});
   card.appendChild(h("button",{class:"addtask",text:"+ Add task",onclick:function(){addTask(p,p.tasks.length,0)}}));
@@ -514,7 +565,7 @@ function renderCalendar(){
     var cell=h("div",{class:"cell"+(d.getMonth()!==calYM.m?" out":"")+(s===today?" today":"")},[
       h("button",{class:"dnum",text:String(d.getDate()),"aria-label":"Open "+d.toDateString(),onclick:function(){setDate(s);location.hash="#day"}})]);
     (by[s]||[]).forEach(function(x){
-      cell.appendChild(h("button",{class:"ev"+(x.t.d?" done":s<today?" over":""),title:(x.p.name||"Untitled project")+(x.t.s?" \u00B7 "+SIZES[x.t.s]:""),
+      cell.appendChild(h("button",{class:"ev"+(x.t.d||x.p.done?" done":s<today?" over":""),title:(x.p.name||"Untitled project")+(x.t.s?" \u00B7 "+SIZES[x.t.s]:""),
         onclick:function(){location.hash="#projects";setTimeout(function(){focusTask(x.t.id)},0)}},
         [h("i",{class:"dot "+(x.t.s||"")}),h("span",{text:x.t.t})]))});
     c.appendChild(cell)})}
@@ -536,6 +587,40 @@ $("hend").onchange=function(){var s=board.settings;s.end=+this.value;if(s.start>
 $("addproj").onclick=function(){if(board.example){board.projects=[]}var p={id:uid(),name:"",tasks:[]};board.projects.push(p);changed();$("p-"+p.id).focus()};
 window.addEventListener("hashchange",route);
 setInterval(function(){if(cur===iso(new Date())&&!typing()&&!$("view-day").hidden)renderSlots()},5*60*1000);
+
+/* ---------- statistics ---------- */
+function dayHas(d){return d.top.some(function(r){return r.t.trim()})||d.sec.some(function(r){return r.t.trim()})||!!d.dump.trim()||Object.keys(d.sched).length>0}
+function closeStats(){$("stats").hidden=true}
+function openStats(){$("acct").open=false;$("stats").hidden=false;var body=$("statbody");body.textContent="Loading";
+  remote.sb.from("planner_docs").select("key,data").then(function(r){var all={};
+    if(!r.error)r.data.forEach(function(x){if(/^\d{4}-\d\d-\d\d$/.test(x.key))all[x.key]=normDay(x.data)});
+    Object.keys(days).forEach(function(k){if(dirty[k]||!all[k])all[k]=days[k]});drawStats(all,!!r.error)},
+    function(){var all={};Object.keys(days).forEach(function(k){all[k]=days[k]});drawStats(all,true)})}
+function drawStats(all,partial){
+  var keys=Object.keys(all).filter(function(k){return dayHas(all[k])}).sort(),blocks=0,prSet=0,prDone=0;
+  keys.forEach(function(k){var d=all[k];blocks+=Object.keys(d.sched).length;
+    d.top.concat(d.sec).forEach(function(r){if(r.t.trim()){prSet++;if(r.d)prDone++}})});
+  var has={};keys.forEach(function(k){has[k]=1});var c=new Date(),streak=0;if(!has[iso(c)])c.setDate(c.getDate()-1);
+  while(has[iso(c)]){streak++;c.setDate(c.getDate()-1)}
+  var act=0,fin=0,tTot=0,tDone=0,sz={l:0,m:0,h:0},rows=[];
+  board.projects.forEach(function(p){if(board.example)return;var ts=p.tasks.filter(function(t){return t.t.trim()}),dn=0;
+    ts.forEach(function(t){if(t.d||p.done){dn++;if(t.s)sz[t.s]++}});
+    if(p.done)fin++;else act++;tTot+=ts.length;tDone+=dn;rows.push({p:p,n:ts.length,d:dn})});
+  var hours=blocks/2,body=$("statbody");body.textContent="";
+  var tile=function(v,l){return h("div",{class:"tile"},[h("b",{text:String(v)}),h("span",{class:"label",text:l})])};
+  var wrap=h("div",{style:"display:flex;flex-direction:column;gap:14px"},[
+    h("div",{class:"tiles"},[tile(keys.length,"Days time-boxed"),tile((hours%1?hours.toFixed(1):hours)+" h","Hours scheduled"),tile(streak,"Day streak"),
+      tile(prDone+"/"+prSet,"Priorities done"),tile(tDone+"/"+tTot,"Tasks done"),tile(fin+"/"+(act+fin),"Projects finished")]),
+    h("p",{class:"statnote",text:(keys.length?"Since "+parse(keys[0]).toLocaleDateString("en-GB",{day:"numeric",month:"long",year:"numeric"})+". ":"")+
+      "Completed tasks by size: Light "+sz.l+", Medium "+sz.m+", Hard "+sz.h+"."+(partial?" Could not load all days, so day figures may be incomplete.":"")})]);
+  if(rows.length){var list=h("div",{},[h("div",{class:"label",style:"margin-bottom:8px",text:"Projects"})]);
+    rows.forEach(function(x){list.appendChild(h("div",{class:"prow"},[h("span",{text:x.p.name||"Untitled project"}),
+      h("div",{class:"bar"},[h("i",{style:"width:"+(x.n?Math.round(100*x.d/x.n):(x.p.done?100:0))+"%"})]),
+      h("span",{class:"count",text:x.d+"/"+x.n+(x.p.done?" \u00B7 finished":"")})]))});wrap.appendChild(list)}
+  body.appendChild(wrap)}
+$("bstats").onclick=openStats;$("statclose").onclick=closeStats;
+$("stats").addEventListener("mousedown",function(e){if(e.target===this)closeStats()});
+document.addEventListener("keydown",function(e){if(e.key==="Escape")closeStats()});
 
 /* ---------- sign-in, account, backup ---------- */
 var CFG=window.TIMEBOX_CONFIG||{},sb=null,started=false,mode="in",recovering=/type=recovery/.test(location.hash);
