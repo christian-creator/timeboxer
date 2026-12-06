@@ -66,6 +66,6 @@ Do not delete the user to start over: deleting a user also deletes that user's p
 ## Good to know
 
 - **Free-plan pausing.** Supabase pauses free projects after about a week without database activity and emails you first. Using the planner a few times a week keeps it active. A paused project can be restored from the Supabase dashboard.
-- **Backups.** Use the **Download .json** button in the top bar to save everything as one file. **Account > Restore from backup** loads it again.
+- **Backups.** Use **Account > Download backup (.json)** to save everything as one file. **Account > Restore from backup** loads it again.
 - **Two PCs at once.** The last save wins per day page and for the project list. Reload the page when you switch PC.
 - **Status indicator.** "Saved" means the data reached the database. "Not synced, kept on this device" means it did not; check your connection and whether the Supabase project is paused.

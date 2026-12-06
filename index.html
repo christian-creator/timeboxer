@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Timeboxer</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='5' y='5' width='22' height='22' rx='6' fill='%23fff' stroke='%231c7558' stroke-width='5'/%3E%3C/svg%3E">
 <script>
 /* ====== SETUP: paste your two Supabase values here (see README.md) ====== */
 window.TIMEBOX_CONFIG = {
@@ -99,12 +100,12 @@ button{cursor:pointer;background:none;border:0;padding:0}
     <a href="#calendar" id="tab-calendar">Calendar</a>
   </nav>
   <div class="status" id="status" data-s="saving" role="status">Loading</div>
-  <button class="btn" type="button" id="bexport" title="Download all your data as a .json file">&darr; Download .json</button>
   <details class="acct" id="acct"><summary>Account</summary><div>
     <span id="whoami"></span>
     <span>Font</span>
     <div class="fontrow" id="fontrow"><button type="button" data-f="notion">Notion style</button><button type="button" data-f="roboto">Roboto</button><button type="button" data-f="classic">Original</button></div>
     <button type="button" id="bstats">Statistics</button>
+    <button type="button" id="bexport">Download backup (.json)</button>
     <button type="button" id="bimport">Restore from backup</button>
     <button type="button" id="bout">Sign out</button>
     <input type="file" id="bfile" accept="application/json,.json" hidden>
@@ -398,7 +399,7 @@ function h(tag,attrs,kids){var e=document.createElement(tag);for(var k in attrs|
   (kids||[]).forEach(function(c){if(c)e.appendChild(c)});return e}
 
 /* ---------- state ---------- */
-var VERSION="0.14";
+var VERSION="0.16";
 [].forEach.call(document.querySelectorAll(".ver"),function(e){e.textContent="v"+VERSION});
 var MAXDEPTH=4;
 var FONTS=["notion","roboto","classic"];
