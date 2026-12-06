@@ -129,7 +129,9 @@ button{cursor:pointer;background:none;border:0;padding:0}
 .week button span{font:500 10px var(--mono);text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
 .week button b{font:700 17px var(--display);font-variant-numeric:tabular-nums}
 .week button.today b{color:var(--accent)}
+.week button.filled{background:var(--accent-soft);border-color:#b9dccd}
 .week button[aria-pressed=true]{background:var(--ink);border-color:var(--ink)}
+.week button.filled[aria-pressed=true]{box-shadow:inset 0 -4px 0 #4fa787}
 .week button[aria-pressed=true] b,.week button[aria-pressed=true] span{color:var(--bg)}
 .daygrid{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:18px;align-items:start}
 @media (max-width:760px){.daygrid{grid-template-columns:1fr}}
@@ -361,6 +363,7 @@ details.fin[open] .caret{transform:rotate(90deg)}
 .dnum{font:500 12px var(--mono);font-variant-numeric:tabular-nums;align-self:flex-start;width:24px;height:24px;border-radius:50%;display:grid;place-content:center}
 .dnum:hover{background:var(--hover)}
 .cell.out .dnum{color:var(--muted);opacity:.5}
+.cell.filled .dnum{background:var(--accent-soft)}
 .cell.today .dnum{background:var(--accent);color:#fff}
 .ev{display:flex;gap:6px;align-items:baseline;text-align:left;font-size:12.5px;line-height:1.3;padding:3px 6px;border-radius:5px;background:var(--hover)}
 .ev:hover{background:var(--line)}
@@ -382,7 +385,7 @@ details.fin[open] .caret{transform:rotate(90deg)}
     </div>
   </div>
   <div class="calwrap"><div class="cal" id="cal"></div></div>
-  <p class="legend"><span><i class="dot l"></i>Light</span><span><i class="dot m"></i>Medium</span><span><i class="dot h"></i>Hard</span><span><i class="dot"></i>No effort set</span><span>Deadlines come from your project tasks. Click a date to open that day.</span></p>
+  <p class="legend"><span><i class="dot l"></i>Light</span><span><i class="dot m"></i>Medium</span><span><i class="dot h"></i>Hard</span><span><i class="dot"></i>No effort set</span><span>Deadlines come from your project tasks. A green date has a filled time-box. Click a date to open that day.</span></p>
 </main>
 </div>
 
@@ -407,7 +410,7 @@ function h(tag,attrs,kids){var e=document.createElement(tag);for(var k in attrs|
   (kids||[]).forEach(function(c){if(c)e.appendChild(c)});return e}
 
 /* ---------- state ---------- */
-var VERSION="0.20";
+var VERSION="0.21";
 [].forEach.call(document.querySelectorAll(".ver"),function(e){e.textContent="v"+VERSION});
 var MAXDEPTH=4;
 var FONTS=["notion","roboto","classic"];
@@ -453,7 +456,7 @@ function fetchDoc(key){return remote.sb.from("planner_docs").select("data").eq("
 function status(){var el=$("status");
   if(failed){el.dataset.s="local";el.textContent="Not synced, kept on this device";return}
   el.dataset.s=pending?"saving":"ok";el.textContent=pending?"Saving":"Saved"}
-function touch(key){if(key==="board")board.example=false;dirty[key]=true;ls(key==="board"?"tb:board":"tb:day:"+key,payload(key));
+function touch(key){if(key==="board")board.example=false;else markFilled(key);dirty[key]=true;ls(key==="board"?"tb:board":"tb:day:"+key,payload(key));
   if(!timers[key])pending++;clearTimeout(timers[key]);timers[key]=setTimeout(function(){timers[key]=0;push(key)},700);status()}
 function push(key){
   if(!remote){pending=Math.max(0,pending-1);status();return}
@@ -464,11 +467,19 @@ function push(key){
     if(again[key]){again[key]=false;pending++;push(key)}status()})}
 function flush(){Object.keys(timers).forEach(function(k){if(timers[k]){clearTimeout(timers[k]);timers[k]=0;push(k)}})}
 document.addEventListener("visibilitychange",function(){if(document.visibilityState==="hidden")flush()});
+/* which dates have anything filled in, for tinting the week strip and the month calendar */
+var filled={};
+function markFilled(k){var f=dayHas(days[k]);if(!!filled[k]===f)return;filled[k]=f;
+  var b=document.querySelector('.week button[data-d="'+k+'"]');if(b)b.classList.toggle("filled",f)}
+function loadFilled(){remote.sb.from("planner_docs").select("key,data").then(function(r){if(r.error)return;
+  r.data.forEach(function(x){if(/^\d{4}-\d\d-\d\d$/.test(x.key)&&!dirty[x.key])filled[x.key]=dayHas(normDay(x.data))});
+  [].forEach.call(document.querySelectorAll(".week button[data-d]"),function(b){b.classList.toggle("filled",!!filled[b.getAttribute("data-d")])});
+  renderCalendar()},function(){})}
 function loadDay(date){
-  if(!days[date]){var l=ls("tb:day:"+date);days[date]=normDay(l)}
+  if(!days[date]){var l=ls("tb:day:"+date);days[date]=normDay(l);if(dayHas(days[date]))filled[date]=true}
   if(!remote||fetched[date])return;fetched[date]=true;
   fetchDoc(date).then(function(d){
-    if(d&&!dirty[date]){days[date]=normDay(d);ls("tb:day:"+date,days[date]);if(cur===date&&!typing())renderDay()}
+    if(d&&!dirty[date]){days[date]=normDay(d);ls("tb:day:"+date,days[date]);markFilled(date);if(cur===date&&!typing())renderDay()}
     else if(!d&&dirty[date])push(date)},function(){fetched[date]=false})}
 function loadBoard(){fetchDoc("board").then(function(d){
     if(d&&!dirty.board){board=normBoard(d);ls("tb:board",board);renderProjects();renderSlots()}
@@ -486,7 +497,7 @@ function renderDay(){
   $("datepick").value=cur;
   var w=$("week");w.textContent="";var mon=new Date(d);mon.setDate(d.getDate()-((d.getDay()+6)%7));
   for(var i=0;i<7;i++){(function(x){var s=iso(x);
-    w.appendChild(h("button",{class:s===today?"today":"","aria-pressed":s===cur?"true":"false","aria-label":x.toDateString(),onclick:function(){setDate(s)}},
+    w.appendChild(h("button",{class:(s===today?"today":"")+(filled[s]?" filled":""),"data-d":s,"aria-pressed":s===cur?"true":"false","aria-label":x.toDateString(),onclick:function(){setDate(s)}},
       [h("span",{text:x.toLocaleDateString("en-GB",{weekday:"short"})}),h("b",{text:String(x.getDate())})]))})(new Date(mon.getFullYear(),mon.getMonth(),mon.getDate()+i))}
   var tl=$("toplist");tl.textContent="";
   D.top.forEach(function(r,i){tl.appendChild(prioRow(r,i,true))});
@@ -819,7 +830,7 @@ function renderCalendar(){
   var c=$("cal");c.textContent="";
   ["Mon","Tue","Wed","Thu","Fri","Sat","Sun"].forEach(function(w){c.appendChild(h("div",{class:"label wd",text:w}))});
   monthCells(calYM.y,calYM.m).forEach(function(d){var s=iso(d);
-    var cell=h("div",{class:"cell"+(d.getMonth()!==calYM.m?" out":"")+(s===today?" today":"")},[
+    var cell=h("div",{class:"cell"+(d.getMonth()!==calYM.m?" out":"")+(s===today?" today":"")+(filled[s]?" filled":"")},[
       h("button",{class:"dnum",text:String(d.getDate()),"aria-label":"Open "+d.toDateString(),onclick:function(){setDate(s);location.hash="#day"}})]);
     (by[s]||[]).forEach(function(x){
       cell.appendChild(h("button",{class:"ev"+(x.t.d||x.p.done?" done":s<today?" over":""),title:(x.p.name||"Untitled project")+(x.t.s?" \u00B7 "+SIZES[x.t.s]:""),
@@ -911,7 +922,7 @@ function enter(session){if(!session||recovering)return;$("auth").hidden=true;$("
 function start(user){
   remote={sb:sb,uid:user.id};PFX=user.id+":";$("whoami").textContent=(user.email||"Signed in").replace("@timeboxer.local","");
   var lb=ls("tb:board");board=lb&&lb.projects?normBoard(lb):exampleBoard();days={};fetched={};dirty={};
-  loadDay(cur);renderDay();renderProjects();route();status();loadBoard()}
+  filled={};loadDay(cur);renderDay();renderProjects();route();status();loadBoard();loadFilled()}
 $("aswap").onclick=function(){setMode(mode==="in"?"up":"in")};
 $("aforgot").onclick=function(){setMode("reset")};
 $("aform").addEventListener("submit",function(ev){ev.preventDefault();if(!sb)return;
