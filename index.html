@@ -31,7 +31,7 @@ button{cursor:pointer;background:none;border:0;padding:0}
 .check{appearance:none;flex:none;width:18px;height:18px;margin:0;border:1.5px solid var(--muted);border-radius:5px;cursor:pointer;display:grid;place-content:center;background:var(--surface)}
 .check:checked{background:var(--accent);border-color:var(--accent)}
 .check:checked::after{content:"";width:9px;height:5px;border-left:2px solid var(--surface);border-bottom:2px solid var(--surface);transform:translateY(-1px) rotate(-45deg)}
-.done>input[type=text]{text-decoration:line-through;color:var(--muted)}
+.done>input[type=text],.done>textarea{text-decoration:line-through;color:var(--muted)}
 [hidden]{display:none!important}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
@@ -224,7 +224,10 @@ button{cursor:pointer;background:none;border:0;padding:0}
 @media (hover:none){.task .acts{display:flex;opacity:.55}}
 .ib{width:24px;height:24px;border-radius:6px;color:var(--muted);font-size:15px;line-height:1;display:grid;place-content:center}
 .ib:hover{background:var(--line);color:var(--ink)}
-.task{position:relative}
+.task{position:relative;align-items:flex-start}
+.task .check{margin-top:2px}
+.task textarea{resize:none;overflow:hidden;display:block;line-height:1.45;height:22px;overflow-wrap:anywhere}
+.task .meta{margin-top:1px;flex-wrap:wrap;justify-content:flex-end}
 .meta{display:flex;gap:4px;flex:none}
 .chip{font:500 10.5px/1.4 var(--mono);border-radius:5px;padding:2px 6px;white-space:nowrap;background:var(--hover);color:var(--muted)}
 .chip.s-l{background:#e3f3ea;color:#22704c}.chip.s-m{background:#fbf0d4;color:#80600f}.chip.s-h{background:#fbe3e0;color:#a53328}
@@ -352,7 +355,7 @@ function h(tag,attrs,kids){var e=document.createElement(tag);for(var k in attrs|
   (kids||[]).forEach(function(c){if(c)e.appendChild(c)});return e}
 
 /* ---------- state ---------- */
-var VERSION="0.4";
+var VERSION="0.5";
 [].forEach.call(document.querySelectorAll(".ver"),function(e){e.textContent="v"+VERSION});
 var MAXDEPTH=4;
 var board={projects:[],settings:{start:6,end:22}};
@@ -574,7 +577,8 @@ function renderProjects(){
           h("span",{class:"count",text:n+(n===1?" step":" steps")+(p.fin?" · finished "+shortDate(p.fin):"")}),
           h("button",{type:"button",class:"del finbtn",text:"Reopen",onclick:function(e){e.preventDefault();p.done=false;p.fin="";changed()}}),
           h("button",{type:"button",class:"del",text:"Delete",onclick:function(e){e.preventDefault();delProject(p)}})]),
-        h("div",{class:"finlist"},n?ts.map(function(t){return h("div",{class:t.d?"dn":"",style:"padding-left:"+(t.l*18)+"px",text:(t.d?"✓ ":"– ")+t.t})}):[h("div",{text:"No steps"})])]))})}}
+        h("div",{class:"finlist"},n?ts.map(function(t){return h("div",{class:t.d?"dn":"",style:"padding-left:"+(t.l*18)+"px",text:(t.d?"✓ ":"– ")+t.t})}):[h("div",{text:"No steps"})])]))})}
+  growAll()}
 function projCard(p){
   var total=p.tasks.length,done=p.tasks.filter(function(t){return t.d}).length;
   var name=h("input",{type:"text",id:"p-"+p.id,value:p.name,placeholder:"Project name",autocomplete:"off","aria-label":"Project name",
@@ -598,14 +602,17 @@ function projCard(p){
   p.tasks.forEach(function(t,i){card.appendChild(taskRow(p,t,i))});
   card.appendChild(h("button",{class:"addtask",text:"+ Add task",onclick:function(){addTask(p,p.tasks.length,0)}}));
   return card}
+function fit(el){el.style.height="auto";el.style.height=Math.max(22,el.scrollHeight)+"px"}
+function growAll(){[].forEach.call(document.querySelectorAll(".task textarea"),fit)}
+window.addEventListener("resize",growAll);
 function addTask(p,at,level){var t={id:uid(),t:"",d:false,l:level};p.tasks.splice(at,0,t);changed(t.id)}
 function removeTask(p,i){var prev=p.tasks[i-1],end=subtreeEnd(p.tasks,i),go=function(){p.tasks.splice(i,end-i);changed(prev&&prev.id)};
   if(p.tasks.slice(i,end).some(function(t){return t.t.trim()}))withUndo(end-i>1?"Step and its sub-steps removed":"Step removed",go);else go()}
 function taskRow(p,t,i){
   var row=h("div",{class:"task"+(t.d?" done":""),style:"padding-left:"+(t.l*24)+"px"});
   var cb=h("input",{type:"checkbox",class:"check",id:"c-"+t.id,"aria-label":"Done",checked:t.d,onchange:function(){t.d=cb.checked;changed()}});
-  var inp=h("input",{type:"text",id:"t-"+t.id,value:t.t,placeholder:t.l?"Subtask":"Task",autocomplete:"off",
-    oninput:function(){t.t=inp.value;touch("board")},
+  var inp=h("textarea",{id:"t-"+t.id,rows:"1",value:t.t,placeholder:t.l?"Subtask":"Task",autocomplete:"off","aria-label":"Task",
+    oninput:function(){if(/[\r\n]/.test(inp.value))inp.value=inp.value.replace(/\s*[\r\n]+\s*/g," ");t.t=inp.value;fit(inp);touch("board")},
     onkeydown:function(e){var ts=p.tasks;i=ts.indexOf(t);
       if(e.key==="Enter"){e.preventDefault();addTask(p,subtreeEnd(ts,i),t.l)}
       else if(e.key==="Tab"){var end=subtreeEnd(ts,i),step=0;
@@ -613,8 +620,8 @@ function taskRow(p,t,i){
         if(step){e.preventDefault();for(var k=i;k<end;k++)ts[k].l=Math.max(0,Math.min(MAXDEPTH,ts[k].l+step));changed(t.id)}
         else if(!e.shiftKey&&i>0)e.preventDefault()}
       else if(e.key==="Backspace"&&!inp.value){e.preventDefault();removeTask(p,i)}
-      else if(e.key==="ArrowUp"&&i>0){e.preventDefault();focusTask(ts[i-1].id)}
-      else if(e.key==="ArrowDown"&&i<ts.length-1){e.preventDefault();focusTask(ts[i+1].id)}}});
+      else if(e.key==="ArrowUp"&&i>0&&inp.selectionStart===0){e.preventDefault();focusTask(ts[i-1].id)}
+      else if(e.key==="ArrowDown"&&i<ts.length-1&&inp.selectionEnd===inp.value.length){e.preventDefault();focusTask(ts[i+1].id)}}});
   row.appendChild(cb);row.appendChild(inp);
   var open=function(){if(popTask===t.id){closePop();return}popMonth=null;openPop(t)};
   if(t.s||t.due)row.appendChild(h("span",{class:"meta"},[
@@ -680,7 +687,7 @@ $("ctoday").onclick=function(){calYM=null;renderCalendar()};
 function route(){var v=location.hash==="#projects"?"projects":location.hash==="#calendar"?"calendar":"day";
   ["day","projects","calendar"].forEach(function(n){$("view-"+n).hidden=n!==v;var a=$("tab-"+n);
     if(n===v)a.setAttribute("aria-current","page");else a.removeAttribute("aria-current")});
-  closePop();if(v==="day")grow($("dump"));if(v==="calendar")renderCalendar()}
+  closePop();if(v==="day")grow($("dump"));if(v==="calendar")renderCalendar();if(v==="projects")growAll()}
 $("prev").onclick=function(){shift(-1)};$("next").onclick=function(){shift(1)};
 $("today").onclick=function(){setDate(iso(new Date()))};
 $("datepick").onchange=function(){if(this.value)setDate(this.value)};
