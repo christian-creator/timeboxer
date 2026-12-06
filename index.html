@@ -166,17 +166,13 @@ button{cursor:pointer;background:none;border:0;padding:0}
 .grid{position:relative}
 .blabel{position:absolute;display:flex;align-items:center;justify-content:center;text-align:center;padding:4px 12px;font-weight:500;line-height:1.3;pointer-events:none;overflow:hidden;overflow-wrap:anywhere}
 input.bedit{position:absolute;z-index:3;text-align:center;font-weight:500;padding:0 12px;outline:2px solid var(--accent);outline-offset:-2px;border-radius:4px}
-input.bedit.haspal{padding:0 140px}
 .sched{position:relative}
-.swatches{position:absolute;z-index:7;display:flex;align-items:center;gap:6px;background:#fff;border:1px solid var(--line);border-radius:999px;padding:4px 8px;box-shadow:0 2px 8px rgba(0,0,0,.08)}
-.hr input.haspal{padding-right:140px}
+.swatches{position:absolute;z-index:7;display:flex;align-items:center;gap:6px;background:#fff;border:1px solid var(--line);border-radius:999px;padding:4px 8px;box-shadow:0 4px 14px rgba(0,0,0,.14)}
 .sw{width:15px;height:15px;border-radius:50%;border:1px solid rgba(0,0,0,.08);transition:transform .12s}
 .sw:hover{transform:scale(1.18)}
 .sw.c-grey{background:#aab2bc}.sw.c-blue{background:#6f9fe3}.sw.c-green{background:#4fa787}.sw.c-amber{background:#e0b450}.sw.c-rose{background:#e08a8a}
 .swdel{font:500 11px var(--mono);color:var(--danger);padding:0 2px 0 6px;border-left:1px solid var(--line);margin-left:2px}
 .swdel:hover{text-decoration:underline}
-input.bedit.haspal{padding:0 190px}
-.hr input.haspal{padding-right:190px}
 .sw.none{background:#fff;border-color:var(--line);color:var(--muted);font-size:12px;line-height:1;display:grid;place-content:center}
 .grid.dragging input{cursor:cell;user-select:none;-webkit-user-select:none}
 .schedhint{color:var(--muted);font-size:12.5px;margin:8px 0 2px}
@@ -399,7 +395,7 @@ function h(tag,attrs,kids){var e=document.createElement(tag);for(var k in attrs|
   (kids||[]).forEach(function(c){if(c)e.appendChild(c)});return e}
 
 /* ---------- state ---------- */
-var VERSION="0.16";
+var VERSION="0.17";
 [].forEach.call(document.querySelectorAll(".ver"),function(e){e.textContent="v"+VERSION});
 var MAXDEPTH=4;
 var FONTS=["notion","roboto","classic"];
@@ -528,8 +524,10 @@ var palHost=null;
 function showPal(k,el){var D=day();if(!el||document.activeElement!==el||!(el.value||(bedKeys&&bedKeys.some(function(x){return D.sched[x]})))){hidePal();return}
   var panel=el.closest(".sched");if(pal.parentNode!==panel)panel.appendChild(pal);
   if(palHost&&palHost!==el)palHost.classList.remove("haspal");palHost=el;el.classList.add("haspal");palKey=k;pal.hidden=false;
-  var a=el.getBoundingClientRect(),p=panel.getBoundingClientRect();
-  pal.style.top=(a.top-p.top+(a.height-pal.offsetHeight)/2)+"px";pal.style.left=Math.max(8,a.right-p.left-pal.offsetWidth-6)+"px"}
+  /* sits just above the block's top-right corner so it never covers the text */
+  var ks=bedKeys||[k],p=panel.getBoundingClientRect(),top=$("sch-"+ks[0]).getBoundingClientRect().top,right=0;
+  ks.forEach(function(x){var c=$("sch-"+x);if(c)right=Math.max(right,c.getBoundingClientRect().right)});
+  pal.style.top=Math.max(0,top-p.top-pal.offsetHeight-5)+"px";pal.style.left=Math.max(8,right-p.left-pal.offsetWidth)+"px"}
 function hidePal(){pal.hidden=true;palKey=null;if(palHost){palHost.classList.remove("haspal");palHost=null}}
 function paint(x,c){var D=day(),col=D.col||(D.col={});if(c)col[x]=c;else delete col[x];var el=$("sch-"+x);
   if(el){COLS.forEach(function(n){el.classList.remove("c-"+n)});if(c)el.classList.add("c-"+c)}}
