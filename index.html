@@ -211,6 +211,10 @@ input.bedit.haspal{padding:0 140px}
 @media (max-width:900px){.board,.board.c2{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:620px){.board,.board.c2{grid-template-columns:minmax(0,1fr)}}
 .viewsw{position:relative}
+.lightbtn{margin-left:auto;border:1px solid var(--line);border-radius:8px;padding:6px 12px;font-weight:500;height:36px;white-space:nowrap}
+.lightbtn:hover{border-color:var(--muted)}
+.lightbtn[aria-pressed=true]{background:var(--hover);border-color:var(--muted)}
+.phead .lightbtn:not([hidden])+.btn{margin-left:0}
 .morebtn{border:1px solid var(--line);border-radius:8px;width:38px;height:36px;font-size:18px;line-height:1;display:grid;place-content:center}
 .morebtn:hover{border-color:var(--muted)}
 .viewsw .tabs button{padding:5px 12px;border-radius:7px;color:var(--muted);font-weight:500}
@@ -262,6 +266,9 @@ input.bedit.haspal{padding:0 140px}
 .popfoot{display:flex;justify-content:space-between;font-size:13px;color:var(--muted)}
 .popfoot button:hover{color:var(--ink)}
 .del.finbtn:hover{color:var(--accent)}
+.cardfoot{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding-right:6px}
+.showdone{font:400 11px var(--mono);color:var(--muted);white-space:nowrap}
+.showdone:hover{color:var(--ink)}
 .proj header{position:relative}
 .grip{flex:none;width:16px;height:24px;margin-left:-6px;cursor:grab;color:var(--muted);opacity:.55;display:grid;place-content:center;font-size:14px;line-height:1;user-select:none;-webkit-user-select:none}
 .grip:hover{opacity:1}
@@ -307,6 +314,7 @@ details.fin[open] .caret{transform:rotate(90deg)}
 <main id="view-projects" hidden>
   <div class="phead">
     <h1>Projects</h1>
+    <button type="button" class="lightbtn" id="donetoggle" aria-pressed="false" hidden>Show completed</button>
     <button class="btn" id="addproj">New project</button>
     <div class="viewsw" id="viewhost"><button type="button" class="morebtn" id="projmore" data-pmenu title="View options" aria-label="View options">&#8943;</button></div>
   </div>
@@ -370,7 +378,7 @@ function h(tag,attrs,kids){var e=document.createElement(tag);for(var k in attrs|
   (kids||[]).forEach(function(c){if(c)e.appendChild(c)});return e}
 
 /* ---------- state ---------- */
-var VERSION="0.7";
+var VERSION="0.9";
 [].forEach.call(document.querySelectorAll(".ver"),function(e){e.textContent="v"+VERSION});
 var MAXDEPTH=4;
 var board={projects:[],settings:{start:6,end:22}};
@@ -595,7 +603,8 @@ function changed(focusId){touch("board");renderProjects();renderTasklist();if(fo
 /* undo: snapshot the project list before a destructive click, restore it from a toast */
 var toastEl=null,toastTimer=0;
 function hideToast(){clearTimeout(toastTimer);if(toastEl){toastEl.remove();toastEl=null}}
-function withUndo(label,fn){var snap=clone(board.projects);fn();hideToast();
+function withUndo(label,fn){var snap=clone(board.projects);fn();showUndo(label,snap)}
+function showUndo(label,snap){hideToast();
   toastEl=h("div",{class:"toast",role:"status"},[h("span",{text:label}),h("button",{type:"button",text:"Undo",onclick:function(){
     hideToast();board.projects=normBoard({projects:snap,settings:board.settings}).projects;changed()}})]);
   document.body.appendChild(toastEl);toastTimer=setTimeout(hideToast,9000)}
@@ -621,7 +630,10 @@ function renderProjects(){
   var act=board.projects.filter(function(p){return !p.done}),fin=board.projects.filter(function(p){return p.done});
   if(!act.length)b.appendChild(h("p",{class:"hint",text:fin.length?"No active projects. Create one with New project.":"No projects yet. Create one with New project."}));
   act.forEach(function(p){b.appendChild(projCard(p))});
-  if(fin.length){f.appendChild(h("h2",{class:"finhead",text:"Finished projects ("+fin.length+")"}));
+  var nDone=fin.length;act.forEach(function(p){nDone+=doneFlags(p).filter(Boolean).length});
+  var tg=$("donetoggle");tg.hidden=!nDone;if(!nDone)showAllDone=false;
+  tg.textContent=showAllDone?"Hide completed":"Show completed ("+nDone+")";tg.setAttribute("aria-pressed",showAllDone?"true":"false");
+  if(fin.length&&showAllDone){f.appendChild(h("h2",{class:"finhead",text:"Finished projects ("+fin.length+")"}));
     fin.forEach(function(p){var ts=p.tasks.filter(function(t){return t.t.trim()}),n=ts.length;
       f.appendChild(h("details",{class:"fin"},[
         h("summary",{class:"finrow"},[h("span",{class:"caret",text:"▶"}),h("b",{text:p.name||"Untitled project"}),
@@ -650,7 +662,8 @@ function projCard(p){
       var from=board.projects.filter(function(x){return x.id===dragId})[0];if(!from)return;
       board.projects.splice(board.projects.indexOf(from),1);board.projects.splice(board.projects.indexOf(p)+(right?1:0),0,from);dragId=null;changed()}},[
     head,h("div",{class:"bar"},[h("i",{style:"width:"+(total?Math.round(100*done/total):0)+"%"})])]);
-  p.tasks.forEach(function(t,i){card.appendChild(taskRow(p,t,i))});
+  var hid=doneFlags(p);
+  p.tasks.forEach(function(t,i){if(showAllDone||!hid[i])card.appendChild(taskRow(p,t,i))});
   card.appendChild(h("button",{class:"addtask",text:"+ Add task",onclick:function(){addTask(p,p.tasks.length,0)}}));
   return card}
 function fit(el){el.style.height="auto";el.style.height=Math.max(22,el.scrollHeight)+"px"}
@@ -659,7 +672,9 @@ window.addEventListener("resize",growAll);
 function addTask(p,at,level){var t={id:uid(),t:"",d:false,l:level};p.tasks.splice(at,0,t);changed(t.id)}
 function removeTask(p,i){var prev=p.tasks[i-1],end=subtreeEnd(p.tasks,i),go=function(){p.tasks.splice(i,end-i);changed(prev&&prev.id)};
   if(p.tasks.slice(i,end).some(function(t){return t.t.trim()}))withUndo(end-i>1?"Step and its sub-steps removed":"Step removed",go);else go()}
-var dragTask=null;
+var dragTask=null,showAllDone=false;
+/* completed steps are hidden unless the completed view is on; a done step with open sub-steps stays visible */
+function doneFlags(p){return p.tasks.map(function(t,i){if(!t.d)return false;for(var j=i+1,e=subtreeEnd(p.tasks,i);j<e;j++)if(!p.tasks[j].d)return false;return true})}
 function inBlock(src,t){var ts=src.p.tasks,si=ts.indexOf(src.t),i=ts.indexOf(t);return i>=si&&i<subtreeEnd(ts,si)}
 function moveTask(src,p,t,below){var sp=src.p,si=sp.tasks.indexOf(src.t);if(si<0)return;if(t&&inBlock(src,t))return;
   var block=sp.tasks.splice(si,subtreeEnd(sp.tasks,si)-si),at=p.tasks.length,lvl=0;
@@ -668,7 +683,7 @@ function moveTask(src,p,t,below){var sp=src.p,si=sp.tasks.indexOf(src.t);if(si<0
   p.tasks.splice.apply(p.tasks,[at,0].concat(block));dragTask=null;changed(src.t.id)}
 function taskRow(p,t,i){
   var row=h("div",{class:"task"+(t.d?" done":""),style:"padding-left:"+(t.l*24)+"px"});
-  var cb=h("input",{type:"checkbox",class:"check",id:"c-"+t.id,"aria-label":"Done",checked:t.d,onchange:function(){t.d=cb.checked;changed()}});
+  var cb=h("input",{type:"checkbox",class:"check",id:"c-"+t.id,"aria-label":"Done",checked:t.d,onchange:function(){var snap=clone(board.projects);t.d=cb.checked;changed();if(t.d&&!$("t-"+t.id))showUndo("Step completed and hidden",snap)}});
   var inp=h("textarea",{id:"t-"+t.id,rows:"1",value:t.t,placeholder:t.l?"Subtask":"Task",autocomplete:"off","aria-label":"Task",
     oninput:function(){if(/[\r\n]/.test(inp.value))inp.value=inp.value.replace(/\s*[\r\n]+\s*/g," ");t.t=inp.value;fit(inp);touch("board")},
     onkeydown:function(e){var ts=p.tasks;i=ts.indexOf(t);
@@ -678,8 +693,8 @@ function taskRow(p,t,i){
         if(step){e.preventDefault();for(var k=i;k<end;k++)ts[k].l=Math.max(0,Math.min(MAXDEPTH,ts[k].l+step));changed(t.id)}
         else if(!e.shiftKey&&i>0)e.preventDefault()}
       else if(e.key==="Backspace"&&!inp.value){e.preventDefault();removeTask(p,i)}
-      else if(e.key==="ArrowUp"&&i>0&&inp.selectionStart===0){e.preventDefault();focusTask(ts[i-1].id)}
-      else if(e.key==="ArrowDown"&&i<ts.length-1&&inp.selectionEnd===inp.value.length){e.preventDefault();focusTask(ts[i+1].id)}}});
+      else if(e.key==="ArrowUp"&&i>0&&inp.selectionStart===0){e.preventDefault();for(var u=i-1;u>=0;u--)if($("t-"+ts[u].id)){focusTask(ts[u].id);break}}
+      else if(e.key==="ArrowDown"&&i<ts.length-1&&inp.selectionEnd===inp.value.length){e.preventDefault();for(var w=i+1;w<ts.length;w++)if($("t-"+ts[w].id)){focusTask(ts[w].id);break}}}});
   var grip=h("span",{class:"grip tgrip",title:"Drag to move this step","aria-hidden":"true",text:"⠿",
     onmousedown:function(){row.draggable=true},onmouseup:function(){row.draggable=false}});
   row.appendChild(grip);row.appendChild(cb);row.appendChild(inp);
@@ -765,6 +780,7 @@ $("projmore").onclick=function(){if(pmenuFor==="view"){closeMenu();return}closeM
   var item=function(t,n,on){return h("button",{type:"button",text:(on?"\u2713 ":"\u2003 ")+t,onclick:function(){closeMenu();setCols(n)}})};
   pmenu=h("div",{class:"pmenu"},[h("div",{class:"label",style:"padding:6px 10px",text:"Cards per row"}),item("2 per row",2,!cur3),item("3 per row",3,cur3)]);
   pmenuFor="view";$("viewhost").appendChild(pmenu)};
+$("donetoggle").onclick=function(){showAllDone=!showAllDone;renderProjects()};
 $("addproj").onclick=function(){if(board.example){board.projects=[]}var p={id:uid(),name:"",tasks:[]};board.projects.push(p);changed();$("p-"+p.id).focus()};
 window.addEventListener("hashchange",route);
 setInterval(function(){if(cur===iso(new Date())&&!typing()&&!$("view-day").hidden)renderSlots()},5*60*1000);
