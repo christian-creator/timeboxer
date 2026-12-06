@@ -123,7 +123,10 @@ button{cursor:pointer;background:none;border:0;padding:0}
 .daynav{margin-left:auto;display:flex;gap:6px;align-items:center}
 .btn{border:1px solid var(--line);background:var(--surface);border-radius:8px;padding:6px 11px;font-weight:500}
 .btn:hover{border-color:var(--muted)}
-#datepick{border:1px solid var(--line);background:var(--surface);border-radius:8px;padding:5px 8px}
+#datepick{border:1px solid var(--line);background:var(--surface);border-radius:8px;padding:6px 11px;font-weight:500;white-space:nowrap;font-variant-numeric:tabular-nums}
+#datepick:hover{border-color:var(--muted)}
+.datewrap{position:relative}
+.datewrap .pop{top:calc(100% + 6px)}
 .week{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;margin-bottom:18px}
 .week button{border:1px solid var(--line);background:var(--surface);border-radius:10px;padding:7px 4px;display:flex;flex-direction:column;align-items:center;gap:3px}
 .week button span{font:500 10px var(--mono);text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
@@ -207,7 +210,7 @@ input.bedit{position:absolute;z-index:3;text-align:center;font-weight:500;paddin
       <button class="btn" id="prev" aria-label="Previous day">&larr;</button>
       <button class="btn" id="today">Today</button>
       <button class="btn" id="next" aria-label="Next day">&rarr;</button>
-      <input type="date" id="datepick" aria-label="Jump to date">
+      <span class="datewrap"><button type="button" id="datepick" aria-label="Pick a date" aria-haspopup="dialog"></button></span>
       <span class="sep" aria-hidden="true"></span>
       <button class="btn" id="daycopy" type="button" title="Copy this whole day so you can paste it into another day">Copy day</button>
       <button class="btn" id="daypaste" type="button" hidden>Paste</button>
@@ -294,6 +297,9 @@ input.bedit{position:absolute;z-index:3;text-align:center;font-weight:500;paddin
 .mc button.out{color:var(--muted);opacity:.5}
 .mc button.today{color:var(--accent);font-weight:600}
 .mc button.sel{background:var(--accent);color:#fff}
+.mc button.fill:not(.sel){background:var(--accent-soft)}
+.mc button.fill:not(.sel):hover{background:#cfe6dc}
+.mc button.fill.out{opacity:.7}
 .popfoot{display:flex;justify-content:space-between;font-size:13px;color:var(--muted)}
 .popfoot button:hover{color:var(--ink)}
 .del.finbtn:hover{color:var(--accent)}
@@ -410,7 +416,7 @@ function h(tag,attrs,kids){var e=document.createElement(tag);for(var k in attrs|
   (kids||[]).forEach(function(c){if(c)e.appendChild(c)});return e}
 
 /* ---------- state ---------- */
-var VERSION="0.21";
+var VERSION="0.22";
 [].forEach.call(document.querySelectorAll(".ver"),function(e){e.textContent="v"+VERSION});
 var MAXDEPTH=4;
 var FONTS=["notion","roboto","classic"];
@@ -494,7 +500,7 @@ function renderDay(){
   var d=parse(cur),D=day(),today=iso(new Date());
   var t=$("daytitle");t.textContent=d.toLocaleDateString("en-GB",{weekday:"long",day:"numeric",month:"long"});
   t.appendChild(h("small",{text:String(d.getFullYear())}));
-  $("datepick").value=cur;
+  $("datepick").textContent=d.toLocaleDateString("en-GB",{day:"numeric",month:"short",year:"numeric"})+" \u25BE";closeDP();
   var w=$("week");w.textContent="";var mon=new Date(d);mon.setDate(d.getDate()-((d.getDay()+6)%7));
   for(var i=0;i<7;i++){(function(x){var s=iso(x);
     w.appendChild(h("button",{class:(s===today?"today":"")+(filled[s]?" filled":""),"data-d":s,"aria-pressed":s===cur?"true":"false","aria-label":x.toDateString(),onclick:function(){setDate(s)}},
@@ -848,7 +854,25 @@ function route(){var v=location.hash==="#projects"?"projects":location.hash==="#
   closePop();if(v==="day"){grow($("dump"));growPrio();drawBlocks()}if(v==="calendar")renderCalendar();if(v==="projects")growAll()}
 $("prev").onclick=function(){shift(-1)};$("next").onclick=function(){shift(1)};
 $("today").onclick=function(){setDate(iso(new Date()))};
-$("datepick").onchange=function(){if(this.value)setDate(this.value)};
+/* own drop-down calendar (the browser's built-in one cannot colour individual days) */
+var dpEl=null,dpMonth=null;
+function closeDP(){if(dpEl){dpEl.remove();dpEl=null;dpMonth=null}}
+function openDP(){if(dpEl)dpEl.remove();if(!dpMonth)dpMonth=cur.slice(0,7);
+  var y=+dpMonth.slice(0,4),m=+dpMonth.slice(5,7)-1,today=iso(new Date());
+  var move=function(n){var d=new Date(y,m+n,1);dpMonth=d.getFullYear()+"-"+pad(d.getMonth()+1);openDP()};
+  dpEl=h("div",{class:"pop",role:"dialog","aria-label":"Pick a date"},[
+    h("div",{class:"pophead"},[h("button",{type:"button",class:"ib","aria-label":"Previous month",text:"\u2190",onclick:function(){move(-1)}}),
+      h("span",{text:new Date(y,m,1).toLocaleDateString("en-GB",{month:"long",year:"numeric"})}),
+      h("button",{type:"button",class:"ib","aria-label":"Next month",text:"\u2192",onclick:function(){move(1)}})]),
+    h("div",{class:"mc"},WD.map(function(w){return h("span",{text:w})}).concat(monthCells(y,m).map(function(d){var k=iso(d);
+      return h("button",{type:"button",class:(d.getMonth()!==m?"out ":"")+(k===today?"today ":"")+(k===cur?"sel ":"")+(filled[k]?"fill":""),text:String(d.getDate()),
+        "aria-label":d.toDateString()+(filled[k]?", filled in":""),onclick:function(){closeDP();setDate(k)}})}))),
+    h("div",{class:"popfoot"},[h("span",{style:"display:flex;align-items:center;gap:6px"},[h("i",{class:"dot l"}),h("span",{text:"Filled in"})]),
+      h("button",{type:"button",text:"Today",onclick:function(){closeDP();setDate(today)}})])]);
+  $("datepick").parentNode.appendChild(dpEl)}
+$("datepick").onclick=function(){if(dpEl)closeDP();else openDP()};
+document.addEventListener("mousedown",function(e){if(dpEl&&!dpEl.contains(e.target)&&!(e.target.closest&&e.target.closest("#datepick")))closeDP()});
+document.addEventListener("keydown",function(e){if(e.key==="Escape")closeDP()});
 $("dump").oninput=function(){day().dump=this.value;grow(this);touch(cur)};
 $("hstart").onchange=function(){var s=board.settings;s.start=+this.value;if(s.end<=s.start)s.end=Math.min(24,s.start+1);var ex=board.example;touch("board");board.example=ex;renderSlots()};
 $("hend").onchange=function(){var s=board.settings;s.end=+this.value;if(s.start>=s.end)s.start=Math.max(0,s.end-1);var ex=board.example;touch("board");board.example=ex;renderSlots()};
