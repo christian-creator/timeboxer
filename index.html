@@ -399,7 +399,7 @@ function h(tag,attrs,kids){var e=document.createElement(tag);for(var k in attrs|
   (kids||[]).forEach(function(c){if(c)e.appendChild(c)});return e}
 
 /* ---------- state ---------- */
-var VERSION="0.18";
+var VERSION="0.19";
 [].forEach.call(document.querySelectorAll(".ver"),function(e){e.textContent="v"+VERSION});
 var MAXDEPTH=4;
 var FONTS=["notion","roboto","classic"];
@@ -723,6 +723,14 @@ function addTask(p,at,level){var t={id:uid(),t:"",d:false,l:level};p.tasks.splic
 function removeTask(p,i){var prev=p.tasks[i-1],end=subtreeEnd(p.tasks,i),go=function(){p.tasks.splice(i,end-i);changed(prev&&prev.id)};
   if(p.tasks.slice(i,end).some(function(t){return t.t.trim()}))withUndo(end-i>1?"Step and its sub-steps removed":"Step removed",go);else go()}
 var dragTask=null,showAllDone=false;
+/* while a step or a project card is being dragged, holding it near the top or bottom edge of the window scrolls the page */
+var dragY=null,scrollRaf=0;
+function autoScroll(){scrollRaf=0;if(!(dragTask||dragId)||dragY===null)return;var z=110,H=window.innerHeight,d=0;
+  if(dragY<z)d=-Math.ceil((z-dragY)/z*22);else if(dragY>H-z)d=Math.ceil((dragY-(H-z))/z*22);
+  if(d)window.scrollBy(0,d);scrollRaf=requestAnimationFrame(autoScroll)}
+document.addEventListener("dragover",function(e){if(!(dragTask||dragId))return;dragY=e.clientY;if(!scrollRaf)scrollRaf=requestAnimationFrame(autoScroll)},true);
+document.addEventListener("dragend",function(){dragY=null},true);
+document.addEventListener("drop",function(){dragY=null},true);
 /* completed steps are hidden unless the completed view is on; a done step with open sub-steps stays visible */
 function doneFlags(p){return p.tasks.map(function(t,i){if(!t.d)return false;for(var j=i+1,e=subtreeEnd(p.tasks,i);j<e;j++)if(!p.tasks[j].d)return false;return true})}
 function inBlock(src,t){var ts=src.p.tasks,si=ts.indexOf(src.t),i=ts.indexOf(t);return i>=si&&i<subtreeEnd(ts,si)}
