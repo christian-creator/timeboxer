@@ -160,6 +160,10 @@ input.bedit.haspal{padding:0 140px}
 .sw{width:15px;height:15px;border-radius:50%;border:1px solid rgba(0,0,0,.08);transition:transform .12s}
 .sw:hover{transform:scale(1.18)}
 .sw.c-grey{background:#aab2bc}.sw.c-blue{background:#6f9fe3}.sw.c-green{background:#4fa787}.sw.c-amber{background:#e0b450}.sw.c-rose{background:#e08a8a}
+.swdel{font:500 11px var(--mono);color:var(--danger);padding:0 2px 0 6px;border-left:1px solid var(--line);margin-left:2px}
+.swdel:hover{text-decoration:underline}
+input.bedit.haspal{padding:0 190px}
+.hr input.haspal{padding-right:190px}
 .sw.none{background:#fff;border-color:var(--line);color:var(--muted);font-size:12px;line-height:1;display:grid;place-content:center}
 .grid.dragging input{cursor:cell;user-select:none;-webkit-user-select:none}
 .schedhint{color:var(--muted);font-size:12.5px;margin:8px 0 2px}
@@ -195,7 +199,7 @@ input.bedit.haspal{padding:0 140px}
         <span class="range"><select id="hstart" aria-label="Schedule starts"></select>&ndash;<select id="hend" aria-label="Schedule ends"></select></span>
       </div>
       <div id="slots"></div>
-      <p class="schedhint">Drag across time slots (or Shift+click), type once and press Enter: the slots become one coloured block. Click a block to edit or recolour it.</p>
+      <p class="schedhint">Drag across time slots (or Shift+click), type once and press Enter: the slots become one coloured block. Click a block to edit or recolour it. Select blocks and press Delete to clear them.</p>
     </section>
   </div>
 </main>
@@ -378,7 +382,7 @@ function h(tag,attrs,kids){var e=document.createElement(tag);for(var k in attrs|
   (kids||[]).forEach(function(c){if(c)e.appendChild(c)});return e}
 
 /* ---------- state ---------- */
-var VERSION="0.9";
+var VERSION="0.10";
 [].forEach.call(document.querySelectorAll(".ver"),function(e){e.textContent="v"+VERSION});
 var MAXDEPTH=4;
 var board={projects:[],settings:{start:6,end:22}};
@@ -485,8 +489,13 @@ var pal=h("div",{class:"swatches",hidden:true,role:"toolbar","aria-label":"Block
 COLS.forEach(function(c){pal.appendChild(h("button",{type:"button",class:"sw c-"+c,tabindex:"-1",title:c.charAt(0).toUpperCase()+c.slice(1),"aria-label":c,
   onmousedown:function(e){e.preventDefault();applyCol(c)}}))});
 pal.appendChild(h("button",{type:"button",class:"sw none",tabindex:"-1",title:"No colour","aria-label":"No colour",text:"×",onmousedown:function(e){e.preventDefault();applyCol("")}}));
+pal.appendChild(h("button",{type:"button",class:"swdel",tabindex:"-1",title:"Delete from the schedule",text:"Delete",onmousedown:function(e){e.preventDefault();if(palKey)clearSlots(bedKeys||[palKey])}}));
+function clearSlots(ks){var D=day(),date=cur,snap=clone(D);ks=ks.slice();if(!ks.some(function(k){return D.sched[k]}))return;
+  ks.forEach(function(k){delete D.sched[k];var e=$("sch-"+k);if(e)e.value="";paint(k,"")});touch(date);
+  if(bed)commitEditor();else{hidePal();drawBlocks()}
+  showToast(ks.length>1?"Time slots cleared":"Time slot cleared",function(){days[date]=normDay(snap);touch(date);if(cur===date)renderDay()})}
 var palHost=null;
-function showPal(k,el){if(!el||!el.value||document.activeElement!==el){hidePal();return}
+function showPal(k,el){var D=day();if(!el||document.activeElement!==el||!(el.value||(bedKeys&&bedKeys.some(function(x){return D.sched[x]})))){hidePal();return}
   var panel=el.closest(".sched");if(pal.parentNode!==panel)panel.appendChild(pal);
   if(palHost&&palHost!==el)palHost.classList.remove("haspal");palHost=el;el.classList.add("haspal");palKey=k;pal.hidden=false;
   var a=el.getBoundingClientRect(),p=panel.getBoundingClientRect();
@@ -534,6 +543,8 @@ function openEditor(ks){if(bed)commitEditor();ks=ks.filter(function(k){return $(
       else{ks.forEach(function(k){delete D.sched[k];$("sch-"+k).value="";paint(k,"")});bedCol=undefined}
       touch(cur);drawBlocks();showPal(ks[0],ed)},
     onkeydown:function(e){if(e.key==="Enter"||e.key==="Escape"){e.preventDefault();ed.blur()}
+      else if((e.key==="Delete"||e.key==="Backspace")&&(!ed.value||(ed.selectionStart===0&&ed.selectionEnd===ed.value.length))){e.preventDefault();
+        if(ks.some(function(k){return day().sched[k]}))clearSlots(ks);else ed.blur()}
       else if(e.key==="ArrowUp"||e.key==="ArrowDown"){var all=slotKeys(),i=e.key==="ArrowUp"?all.indexOf(ks[0])-1:all.indexOf(ks[ks.length-1])+1;
         if(all[i]){e.preventDefault();commitEditor();$("sch-"+all[i]).focus()}}},
     onblur:function(){commitEditor()}});
@@ -604,9 +615,9 @@ function changed(focusId){touch("board");renderProjects();renderTasklist();if(fo
 var toastEl=null,toastTimer=0;
 function hideToast(){clearTimeout(toastTimer);if(toastEl){toastEl.remove();toastEl=null}}
 function withUndo(label,fn){var snap=clone(board.projects);fn();showUndo(label,snap)}
-function showUndo(label,snap){hideToast();
-  toastEl=h("div",{class:"toast",role:"status"},[h("span",{text:label}),h("button",{type:"button",text:"Undo",onclick:function(){
-    hideToast();board.projects=normBoard({projects:snap,settings:board.settings}).projects;changed()}})]);
+function showUndo(label,snap){showToast(label,function(){board.projects=normBoard({projects:snap,settings:board.settings}).projects;changed()})}
+function showToast(label,undo){hideToast();
+  toastEl=h("div",{class:"toast",role:"status"},[h("span",{text:label}),h("button",{type:"button",text:"Undo",onclick:function(){hideToast();undo()}})]);
   document.body.appendChild(toastEl);toastTimer=setTimeout(hideToast,9000)}
 function delProject(p){withUndo("Project deleted",function(){board.projects.splice(board.projects.indexOf(p),1);changed()})}
 function moveProject(p,dir){var act=board.projects.filter(function(x){return !x.done}),i=act.indexOf(p),o=act[i+dir];if(!o)return;
