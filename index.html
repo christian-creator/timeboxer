@@ -229,7 +229,7 @@ input.bedit{position:absolute;z-index:3;text-align:center;font-weight:500;paddin
         <span class="range"><button type="button" class="clearbtn" id="schclear" title="Remove everything from this day's schedule" hidden>Clear schedule</button><select id="hstart" aria-label="Schedule starts"></select>&ndash;<select id="hend" aria-label="Schedule ends"></select></span>
       </div>
       <div id="slots"></div>
-      <p class="schedhint">Drag across time slots (or Shift+click), type once and press Enter: the slots become one coloured block. Click a block to edit or recolour it. Select blocks and press Delete to clear them.</p>
+      <p class="schedhint">Drag across time slots (or Shift+click), type once and press Enter: the slots become one coloured block. Click a block to edit it, recolour it or set its start and end time. Drag the top or bottom edge of a block to resize it. Select blocks and press Delete to clear them.</p>
     </section>
   </div>
 </main>
@@ -280,7 +280,18 @@ input.bedit{position:absolute;z-index:3;text-align:center;font-weight:500;paddin
 .task.done .chip.ghost{display:none}
 .tgrip{height:22px;width:12px;margin:0 -3px 0 0;font-size:12px;opacity:.3}
 .task:hover .tgrip{opacity:.8}
-.task.dragcard{opacity:.4}
+.task.dragcard,.row.dragcard{opacity:.4}
+.row.dropA{box-shadow:inset 0 2px 0 var(--accent)}
+.row.dropB{box-shadow:inset 0 -2px 0 var(--accent)}
+.task.marked,.row.marked{background:var(--accent-soft);box-shadow:inset 3px 0 0 var(--accent);border-radius:6px}
+.pgrip{height:22px;width:12px;margin:0 -4px 0 -2px;font-size:12px;opacity:.3}
+.row:hover .pgrip{opacity:.8}
+.paltimes{display:flex;align-items:center;gap:3px;padding-right:8px;margin-right:2px;border-right:1px solid var(--line);font:400 11px var(--mono);color:var(--muted)}
+.paltime{border:0;background:transparent;font:500 11px var(--mono);color:var(--ink);padding:0;cursor:pointer}
+.rzh{position:absolute;z-index:2;height:9px;cursor:ns-resize;display:flex;justify-content:center;align-items:center}
+.rzh::after{content:"";width:28px;height:4px;border-radius:2px;background:var(--ink);opacity:0;transition:opacity .12s}
+.grid:hover .rzh::after{opacity:.3}
+.rzh:hover::after{opacity:1}
 .task.dropA{box-shadow:inset 0 2px 0 var(--accent)}
 .task.dropB{box-shadow:inset 0 -2px 0 var(--accent)}
 .pop.small{width:200px}
@@ -355,7 +366,7 @@ details.fin[open] .caret{transform:rotate(90deg)}
     <button class="btn" id="addproj">New project</button>
     <div class="viewsw" id="viewhost"><button type="button" class="morebtn" id="projmore" data-pmenu title="View options" aria-label="View options">&#8943;</button></div>
   </div>
-  <p class="hint"><kbd>Enter</kbd> new task &nbsp; <kbd>Tab</kbd> nest &nbsp; <kbd>Shift</kbd>+<kbd>Tab</kbd> un-nest &nbsp; <kbd>Backspace</kbd> on an empty task removes it &nbsp; drag <kbd>&#10303;</kbd> to move</p>
+  <p class="hint"><kbd>Enter</kbd> new task &nbsp; <kbd>Tab</kbd> nest &nbsp; <kbd>Shift</kbd>+<kbd>Tab</kbd> un-nest &nbsp; <kbd>Backspace</kbd> on an empty task removes it &nbsp; drag <kbd>&#10303;</kbd> to move &nbsp; click <kbd>&#10303;</kbd> then <kbd>Delete</kbd> to remove</p>
   <div class="board" id="board"></div>
   <div id="finished"></div>
 </main>
@@ -416,7 +427,7 @@ function h(tag,attrs,kids){var e=document.createElement(tag);for(var k in attrs|
   (kids||[]).forEach(function(c){if(c)e.appendChild(c)});return e}
 
 /* ---------- state ---------- */
-var VERSION="0.22";
+var VERSION="0.23";
 [].forEach.call(document.querySelectorAll(".ver"),function(e){e.textContent="v"+VERSION});
 var MAXDEPTH=4;
 var FONTS=["notion","roboto","classic"];
@@ -497,6 +508,7 @@ function typing(){var a=document.activeElement;return a&&$("view-day").contains(
 function setDate(d){cur=d;loadDay(cur);renderDay()}
 function shift(n){var d=parse(cur);d.setDate(d.getDate()+n);setDate(iso(d))}
 function renderDay(){
+  marks=marks.filter(function(m){return m.kind!=="prio"});
   var d=parse(cur),D=day(),today=iso(new Date());
   var t=$("daytitle");t.textContent=d.toLocaleDateString("en-GB",{weekday:"long",day:"numeric",month:"long"});
   t.appendChild(h("small",{text:String(d.getFullYear())}));
@@ -523,6 +535,11 @@ function prioRow(r,i,top){
       if(!top&&e.key==="Backspace"&&!inp.value){e.preventDefault();var D=day();D.sec.splice(D.sec.indexOf(r),1);touch(cur);
         var p=row.previousElementSibling;row.remove();if(p)p.querySelector("textarea,input[type=text]").focus()}}});
   suggest(inp,row,function(task){r.t=task.t;r.ref=task.id;inp.value=r.t;fitP(inp);touch(cur)});
+  var grip=h("span",{class:"grip pgrip",title:"Drag to move. Click, then press Delete to remove.","aria-hidden":"true",text:"⠿",
+    onmousedown:function(){row.draggable=true},onmouseup:function(){row.draggable=false},onclick:function(){toggleMark({kind:"prio",top:top,ref:r,row:row})}});
+  row.addEventListener("dragstart",function(e){dragPrio=r;row.classList.add("dragcard");e.dataTransfer.effectAllowed="move";try{e.dataTransfer.setData("text/plain","priority")}catch(x){}});
+  row.addEventListener("dragend",function(){dragPrio=null;row.draggable=false;row.classList.remove("dragcard");clearDrop()});
+  prioDrop(row,r);row.appendChild(grip);
   if(top)row.appendChild(h("span",{class:"n",text:String(i+1)}));
   row.appendChild(cb);row.appendChild(inp);return row}
 function blankSec(){
@@ -533,31 +550,44 @@ function blankSec(){
       var ni=real.querySelector("textarea,input[type=text]");fitP(ni);ni.focus();ni.setSelectionRange(ni.value.length,ni.value.length)}});
   suggest(inp,row,function(task){var D=day(),r={t:task.t,d:false,ref:task.id};D.sec.push(r);touch(cur);
     row.parentNode.insertBefore(prioRow(r,D.sec.length-1,false),row);inp.value="";growPrio()});
-  row.appendChild(h("input",{type:"checkbox",class:"check",disabled:true,"aria-hidden":"true",style:"opacity:.35"}));
+  prioDrop(row,null);
+  row.appendChild(h("input",{type:"checkbox",class:"check",disabled:true,"aria-hidden":"true",style:"opacity:.35;margin-left:10px"}));
   row.appendChild(inp);return row}
 function fitP(el){el.style.height="auto";el.style.height=el.scrollHeight+"px"}
 function growPrio(){[].forEach.call(document.querySelectorAll(".row textarea"),fitP)}
 window.addEventListener("resize",growPrio);
 function grow(el){el.style.height="auto";el.style.height=Math.max(150,el.scrollHeight+2)+"px"}
-var sel=[],anchor=null,dragging=false,palKey=null,bed=null,bedKeys=null,bedCol;
-var pal=h("div",{class:"swatches",hidden:true,role:"toolbar","aria-label":"Block colour"});
+var sel=[],anchor=null,dragging=false,palKey=null,bed=null,bedKeys=null,bedCol,rz=null;
+var pal=h("div",{class:"swatches",hidden:true,role:"toolbar","aria-label":"Block options"});
+var palFrom=h("select",{class:"paltime",id:"palfrom","aria-label":"Block starts at"}),palTo=h("select",{class:"paltime",id:"palto","aria-label":"Block ends at"});
+var palTimes=h("span",{class:"paltimes"},[palFrom,h("span",{text:"–"}),palTo]);
+pal.appendChild(palTimes);
 COLS.forEach(function(c){pal.appendChild(h("button",{type:"button",class:"sw c-"+c,tabindex:"-1",title:c.charAt(0).toUpperCase()+c.slice(1),"aria-label":c,
   onmousedown:function(e){e.preventDefault();applyCol(c)}}))});
 pal.appendChild(h("button",{type:"button",class:"sw none",tabindex:"-1",title:"No colour","aria-label":"No colour",text:"×",onmousedown:function(e){e.preventDefault();applyCol("")}}));
 pal.appendChild(h("button",{type:"button",class:"swdel",tabindex:"-1",title:"Delete from the schedule",text:"Delete",onmousedown:function(e){e.preventDefault();if(palKey)clearSlots(bedKeys||[palKey])}}));
+function tm(k){return k.slice(0,2)+":"+k.slice(2)}
+function fillTimes(){var ks=bedKeys;palFrom.textContent="";palTo.textContent="";
+  slotKeys().forEach(function(k){palFrom.appendChild(h("option",{value:k,text:tm(k)}));palTo.appendChild(h("option",{value:k,text:tm(nextKey(k))}))});
+  palFrom.value=ks[0];palTo.value=ks[ks.length-1]}
+/* start and end time chosen in the pop-up: move the block to that range and keep editing it */
+palFrom.onchange=palTo.onchange=function(){if(!bedKeys)return;var a=palFrom.value,b=palTo.value;if(a>b){if(this===palFrom)b=a;else a=b}
+  var ks=bedKeys.slice();commitEditor();var nk=moveBlock(ks,a,b);touch(cur);renderSlots();openEditor(nk)};
+pal.addEventListener("focusout",function(e){if(bed&&!(e.relatedTarget&&(pal.contains(e.relatedTarget)||e.relatedTarget===bed)))commitEditor()});
 function clearSlots(ks){var D=day(),date=cur,snap=clone(D);ks=ks.slice();if(!ks.some(function(k){return D.sched[k]}))return;
   ks.forEach(function(k){delete D.sched[k];var e=$("sch-"+k);if(e)e.value="";paint(k,"")});touch(date);
   if(bed)commitEditor();else{hidePal();drawBlocks()}
   showToast(ks.length>1?"Time slots cleared":"Time slot cleared",function(){days[date]=normDay(snap);touch(date);if(cur===date)renderDay()})}
 var palHost=null;
-function showPal(k,el){var D=day();if(!el||document.activeElement!==el||!(el.value||(bedKeys&&bedKeys.some(function(x){return D.sched[x]})))){hidePal();return}
+function showPal(k,el){var D=day(),has=bedKeys&&bedKeys.some(function(x){return D.sched[x]});
+  if(!el||document.activeElement!==el||!(el.value||has)){hidePal();return}
   var panel=el.closest(".sched");if(pal.parentNode!==panel)panel.appendChild(pal);
-  if(palHost&&palHost!==el)palHost.classList.remove("haspal");palHost=el;el.classList.add("haspal");palKey=k;pal.hidden=false;
+  palHost=el;palKey=k;palTimes.hidden=!(bedKeys&&has);if(!palTimes.hidden)fillTimes();pal.hidden=false;
   /* sits just above the block's top-right corner so it never covers the text */
   var ks=bedKeys||[k],p=panel.getBoundingClientRect(),top=$("sch-"+ks[0]).getBoundingClientRect().top,right=0;
   ks.forEach(function(x){var c=$("sch-"+x);if(c)right=Math.max(right,c.getBoundingClientRect().right)});
   pal.style.top=Math.max(0,top-p.top-pal.offsetHeight-5)+"px";pal.style.left=Math.max(8,right-p.left-pal.offsetWidth)+"px"}
-function hidePal(){pal.hidden=true;palKey=null;if(palHost){palHost.classList.remove("haspal");palHost=null}}
+function hidePal(){pal.hidden=true;palKey=null;palHost=null}
 function paint(x,c){var D=day(),col=D.col||(D.col={});if(c)col[x]=c;else delete col[x];var el=$("sch-"+x);
   if(el){COLS.forEach(function(n){el.classList.remove("c-"+n)});if(c)el.classList.add("c-"+c)}}
 function applyCol(c){if(!palKey)return;var ks=bedKeys||[palKey];ks.forEach(function(x){paint(x,c)});if(bedKeys)bedCol=c;touch(cur);drawBlocks()}
@@ -568,33 +598,51 @@ function nextCol(skip){var D=day(),col=D.col||{},n={};Object.keys(col).forEach(f
 function slotKeys(){return [].map.call(document.querySelectorAll("#slots .hr input"),function(i){return i.id.slice(4)}).sort()}
 function range(a,b){var ks=slotKeys(),i=ks.indexOf(a),j=ks.indexOf(b);if(i<0||j<0)return [b];if(i>j){var t=i;i=j;j=t}return ks.slice(i,j+1)}
 function setSel(ks){sel=ks;[].forEach.call(document.querySelectorAll("#slots .hr input"),function(i){i.classList.toggle("selcell",ks.length>1&&ks.indexOf(i.id.slice(4))>=0)})}
-/* blocks: neighbouring slots with the same text and colour are shown as one block with a centred label */
+/* blocks: neighbouring slots with the same text and colour are one block; a single filled slot is a block too */
 function nextKey(k){var H=+k.slice(0,2);return k.slice(2)==="00"?pad(H)+"30":pad(H+1)+"00"}
-function groups(all){var D=day(),col=D.col||{},out=[],g=null;
+function groups(){var D=day(),col=D.col||{},out=[],g=null;
   slotKeys().forEach(function(k){var t=D.sched[k]||"",c=col[k]||"";
     if(g&&t&&t===g.t&&c===g.c&&nextKey(g.ks[g.ks.length-1])===k)g.ks.push(k);else{g=t?{t:t,c:c,ks:[k]}:null;if(g)out.push(g)}});
-  return all?out:out.filter(function(x){return x.ks.length>1})}
+  return out}
 function groupOf(k){var gs=groups();for(var i=0;i<gs.length;i++)if(gs[i].ks.indexOf(k)>=0)return gs[i].ks;return null}
+/* data-only move of a block to the slots from a to b (text and colour travel along) */
+function moveBlock(ks,a,b){var D=day(),col=D.col||(D.col={}),t=D.sched[ks[0]],c=col[ks[0]]||"";
+  ks.forEach(function(k){delete D.sched[k];delete col[k]});var nk=range(a,b);
+  nk.forEach(function(k){D.sched[k]=t;if(c)col[k]=c;else delete col[k]});return nk}
 /* label goes over the full hours of the block (both half-hours taken); with no full hour, over its first slot */
-function labelRect(ks){var el=$("slots"),box=el.getBoundingClientRect(),set={};ks.forEach(function(k){set[k]=1});
+function cellRect(k){var el=$("slots"),box=el.getBoundingClientRect(),r=$("sch-"+k).getBoundingClientRect();
+  return {top:r.top-box.top-el.clientTop,left:r.left-box.left-el.clientLeft,width:r.width,height:r.height}}
+function labelRect(ks){var set={};ks.forEach(function(k){set[k]=1});
   var full=ks.filter(function(k){return k.slice(2)==="00"&&set[k.slice(0,2)+"30"]}),a,b;
-  if(full.length){a=$("sch-"+full[0]);b=$("sch-"+full[full.length-1].slice(0,2)+"30")}else{a=b=$("sch-"+ks[0])}
-  var ra=a.getBoundingClientRect(),rb=b.getBoundingClientRect();
-  return "top:"+(ra.top-box.top-el.clientTop)+"px;left:"+(ra.left-box.left-el.clientLeft)+"px;width:"+(rb.right-ra.left)+"px;height:"+(rb.bottom-ra.top)+"px"}
+  if(full.length){a=cellRect(full[0]);b=cellRect(full[full.length-1].slice(0,2)+"30")}else{a=b=cellRect(ks[0])}
+  return "top:"+a.top+"px;left:"+a.left+"px;width:"+(b.left+b.width-a.left)+"px;height:"+(b.top+b.height-a.top)+"px"}
 function drawBlocks(){var box=$("slots");$("schclear").hidden=!Object.keys(day().sched).length;
-  [].forEach.call(box.querySelectorAll(".blabel"),function(e){e.remove()});
-  [].forEach.call(box.querySelectorAll("input.inblock"),function(e){e.classList.remove("inblock")});
+  [].forEach.call(box.querySelectorAll(".blabel,.rzh"),function(e){e.remove()});
+  [].forEach.call(box.querySelectorAll(".hr input"),function(e){e.classList.remove("inblock","o-t","o-r","o-b","o-l","o-j")});
   if(bedKeys)bedKeys.forEach(function(k){var e=$("sch-"+k);if(e)e.classList.add("inblock")});
-  /* outline: each filled block gets a line on every side that does not touch a slot of the same block */
-  [].forEach.call(box.querySelectorAll(".hr input"),function(e){e.classList.remove("o-t","o-r","o-b","o-l","o-j")});
-  groups(true).forEach(function(g){var set={};g.ks.forEach(function(k){set[k]=1});
-    g.ks.forEach(function(k){var H=+k.slice(0,2),m=k.slice(2),e=$("sch-"+k);
+  var gs=groups();
+  /* outline: each block gets a line on every side that does not touch a slot of the same block */
+  gs.forEach(function(g){var set={};g.ks.forEach(function(k){set[k]=1});
+    g.ks.forEach(function(k){var H=+k.slice(0,2),m=k.slice(2),e=$("sch-"+k);e.classList.add("inblock");
       e.classList.add(set[pad(H-1)+m]?"o-j":"o-t");if(!set[pad(H+1)+m])e.classList.add("o-b");
       if(m==="00"||!set[pad(H)+"00"])e.classList.add("o-l");if(m==="30"||!set[pad(H)+"30"])e.classList.add("o-r")})});
   if(!box.offsetParent)return;
-  groups().forEach(function(g){g.ks.forEach(function(k){$("sch-"+k).classList.add("inblock")});
-    if(bedKeys&&g.ks.some(function(k){return bedKeys.indexOf(k)>=0}))return;
-    box.appendChild(h("div",{class:"blabel",style:labelRect(g.ks),text:g.t}))})}
+  gs.forEach(function(g){if(bedKeys&&g.ks.some(function(k){return bedKeys.indexOf(k)>=0}))return;
+    box.appendChild(h("div",{class:"blabel",style:labelRect(g.ks),text:g.t}));
+    /* resize handles on the first slot's top edge and the last slot's bottom edge */
+    var first=g.ks[0],last=g.ks[g.ks.length-1],a=cellRect(first),z=cellRect(last);
+    box.appendChild(h("div",{class:"rzh","data-k":first,title:"Drag to change the start time",style:"top:"+a.top+"px;left:"+a.left+"px;width:"+a.width+"px",
+      onmousedown:function(e){startResize(g.ks,"start",e)}}));
+    box.appendChild(h("div",{class:"rzh","data-k":last,title:"Drag to change the end time",style:"top:"+(z.top+z.height-9)+"px;left:"+z.left+"px;width:"+z.width+"px",
+      onmousedown:function(e){startResize(g.ks,"end",e)}}))})}
+function startResize(ks,edge,e){if(e.button)return;e.preventDefault();if(bed)commitEditor();
+  rz={snap:clone(day()),ks:ks.slice(),edge:edge,last:null,changed:false};$("slots").classList.add("dragging")}
+document.addEventListener("mousemove",function(e){if(!rz)return;var el=document.elementFromPoint(e.clientX,e.clientY),key=null;
+  if(el&&el.id&&el.id.indexOf("sch-")===0&&el.id!=="sch-edit")key=el.id.slice(4);else if(el&&el.getAttribute&&el.getAttribute("data-k"))key=el.getAttribute("data-k");
+  if(!key||key===rz.last)return;rz.last=key;var a=rz.ks[0],b=rz.ks[rz.ks.length-1];
+  if(rz.edge==="start")a=key>b?b:key;else b=key<a?a:key;
+  var D=day();D.sched=clone(rz.snap.sched);D.col=clone(rz.snap.col||{});moveBlock(rz.ks,a,b);rz.changed=true;
+  renderSlots();$("slots").classList.add("dragging")});
 function commitEditor(){if(!bed)return;var e=bed;bed=null;bedKeys=null;bedCol=undefined;hidePal();e.remove();setSel([]);drawBlocks()}
 function openEditor(ks){if(bed)commitEditor();ks=ks.filter(function(k){return $("sch-"+k)});if(!ks.length)return;
   var D=day(),col=D.col||(D.col={}),t0=D.sched[ks[0]]||"",c0=col[ks[0]]||"";
@@ -608,12 +656,15 @@ function openEditor(ks){if(bed)commitEditor();ks=ks.filter(function(k){return $(
     onkeydown:function(e){if(e.key==="Enter"||e.key==="Escape"){e.preventDefault();ed.blur()}
       else if((e.key==="Delete"||e.key==="Backspace")&&(!ed.value||(ed.selectionStart===0&&ed.selectionEnd===ed.value.length))){e.preventDefault();
         if(ks.some(function(k){return day().sched[k]}))clearSlots(ks);else ed.blur()}
-      else if(e.key==="ArrowUp"||e.key==="ArrowDown"){var all=slotKeys(),i=e.key==="ArrowUp"?all.indexOf(ks[0])-1:all.indexOf(ks[ks.length-1])+1;
-        if(all[i]){e.preventDefault();commitEditor();$("sch-"+all[i]).focus()}}},
-    onblur:function(){commitEditor()}});
+      else if(e.key==="ArrowUp"||e.key==="ArrowDown"){var up=e.key==="ArrowUp",all=slotKeys(),to;
+        if(ks.length===1)to=pad(+ks[0].slice(0,2)+(up?-1:1))+ks[0].slice(2);else to=all[up?all.indexOf(ks[0])-1:all.indexOf(ks[ks.length-1])+1];
+        if(to&&$("sch-"+to)){e.preventDefault();commitEditor();$("sch-"+to).focus()}}},
+    onblur:function(e){if(e.relatedTarget&&pal.contains(e.relatedTarget))return;commitEditor()}});
   bed=ed;$("slots").appendChild(ed);ed.focus();ed.select();showPal(ks[0],ed)}
-document.addEventListener("mouseup",function(){if(!dragging)return;dragging=false;$("slots").classList.remove("dragging");
-  if(sel.length>1)openEditor(sel);else{var g=anchor&&groupOf(anchor);if(g)openEditor(g)}});
+document.addEventListener("mouseup",function(){
+  if(rz){var ch=rz.changed;rz=null;$("slots").classList.remove("dragging");if(ch)touch(cur);return}
+  if(!dragging)return;dragging=false;$("slots").classList.remove("dragging");
+  if(sel.length>1)openEditor(sel);else if(anchor)openEditor(groupOf(anchor)||[anchor])});
 document.addEventListener("mousedown",function(e){if(sel.length&&!bed&&!(e.target.closest&&e.target.closest("#slots,.swatches")))setSel([])});
 window.addEventListener("resize",function(){if(bed)commitEditor();else drawBlocks()});
 function renderSlots(){
@@ -622,26 +673,19 @@ function renderSlots(){
   if(!hs.options.length){for(var i=0;i<24;i++)hs.appendChild(h("option",{value:i,text:pad(i)+":00"}));
     for(var j=1;j<=24;j++)he.appendChild(h("option",{value:j,text:pad(j)+":00"}))}
   hs.value=s.start;he.value=s.end;
-  var now=new Date(),isToday=cur===iso(now),nowKey=pad(now.getHours())+(now.getMinutes()<30?"00":"30");
   var hours={};for(var hr=s.start;hr<s.end;hr++)hours[pad(hr)]=1;
   Object.keys(D.sched).forEach(function(k){if(D.sched[k])hours[k.slice(0,2)]=1});
   box.appendChild(h("div",{class:"hr head"},[h("span",{}),h("span",{text:":00"}),h("span",{text:":30"})]));
   Object.keys(hours).sort().forEach(function(H){
     var r=h("div",{class:"hr"},[h("time",{text:H})]);
-    ["00","30"].forEach(function(m,col){var k=H+m;
-      var inp=h("input",{type:"text",id:"sch-"+k,class:D.col&&D.col[k]?"c-"+D.col[k]:"",value:D.sched[k]||"",placeholder:" ",autocomplete:"off","aria-label":H+":"+m,
-        oninput:function(){var D=day(),col=D.col||(D.col={});
-          if(inp.value){D.sched[k]=inp.value;if(!col[k])paint(k,nextCol([k]))}else{delete D.sched[k];paint(k,"")}
-          touch(cur);showPal(k,inp);if(!groupOf(k))drawBlocks()},
+    ["00","30"].forEach(function(m){var k=H+m;
+      var inp=h("input",{type:"text",id:"sch-"+k,class:D.col&&D.col[k]?"c-"+D.col[k]:"",value:D.sched[k]||"",placeholder:" ",autocomplete:"off",readonly:true,"aria-label":H+":"+m,
         onmousedown:function(e){if(e.button)return;if(bed)commitEditor();
           if(e.shiftKey&&anchor&&anchor!==k&&$("sch-"+anchor)){e.preventDefault();openEditor(range(anchor,k));return}
           anchor=k;dragging=true;setSel([k])},
         onmouseenter:function(){if(!dragging||!anchor)return;setSel(range(anchor,k));
           if(sel.length>1){var g=window.getSelection&&window.getSelection();if(g)g.removeAllRanges();box.classList.add("dragging")}},
-        onfocus:function(){if(dragging)return;var g=groupOf(k);if(g){openEditor(g);return}if(sel.indexOf(k)<0)setSel([]);showPal(k,inp)},
-        onblur:function(){if(palHost===inp)hidePal();if(!bed)drawBlocks()},
-        onkeydown:function(e){if(e.key==="Escape"){setSel([]);inp.blur();return}var n=e.key==="ArrowUp"?r.previousElementSibling:(e.key==="ArrowDown"||e.key==="Enter")?r.nextElementSibling:null;
-          var t=n&&n.querySelectorAll("input")[col];if(t){e.preventDefault();t.focus()}}});
+        onfocus:function(){if(dragging||rz)return;anchor=k;openEditor(groupOf(k)||[k])}});
       r.appendChild(inp)});
     box.appendChild(r)});
   drawBlocks()}
@@ -698,7 +742,7 @@ document.addEventListener("mousedown",function(e){if(pmenu&&!pmenu.contains(e.ta
 document.addEventListener("keydown",function(e){if(e.key==="Escape")closeMenu()});
 function clearDrop(){[].forEach.call(document.querySelectorAll(".dropL,.dropR,.dropA,.dropB"),function(c){c.classList.remove("dropL","dropR","dropA","dropB")})}
 function renderProjects(){
-  pop=null;popTask=null;pmenu=null;pmenuFor=null;renderCalendar();
+  pop=null;popTask=null;pmenu=null;pmenuFor=null;marks=marks.filter(function(m){return m.kind!=="task"});renderCalendar();
   if(board.settings.font&&board.settings.font!==document.documentElement.getAttribute("data-font"))applyFont(board.settings.font);
   var b=$("board"),f=$("finished");b.textContent="";f.textContent="";
   var cols=board.settings.cols===2?2:3;b.className="board c"+cols;
@@ -747,13 +791,39 @@ window.addEventListener("resize",growAll);
 function addTask(p,at,level){var t={id:uid(),t:"",d:false,l:level};p.tasks.splice(at,0,t);changed(t.id)}
 function removeTask(p,i){var prev=p.tasks[i-1],end=subtreeEnd(p.tasks,i),go=function(){p.tasks.splice(i,end-i);changed(prev&&prev.id)};
   if(p.tasks.slice(i,end).some(function(t){return t.t.trim()}))withUndo(end-i>1?"Step and its sub-steps removed":"Step removed",go);else go()}
-var dragTask=null,showAllDone=false;
+var dragTask=null,showAllDone=false,dragPrio=null,marks=[];
+/* marking: click a drag handle to mark its row (several are fine), then Delete or Backspace removes the marked rows */
+function clearMarks(){marks.forEach(function(m){m.row.classList.remove("marked")});marks=[]}
+function toggleMark(m){for(var i=0;i<marks.length;i++)if(marks[i].ref===m.ref){marks[i].row.classList.remove("marked");marks.splice(i,1);return}
+  marks.push(m);m.row.classList.add("marked")}
+function deleteMarked(){var ts=marks.filter(function(m){return m.kind==="task"}),ps=marks.filter(function(m){return m.kind==="prio"});marks=[];
+  if(ts.length){var snap=clone(board.projects),n=0;
+    ts.forEach(function(m){var i=m.p.tasks.indexOf(m.ref);if(i>=0){m.p.tasks.splice(i,subtreeEnd(m.p.tasks,i)-i);n++}});
+    changed();if(n)showUndo(n===1?"Step removed":n+" steps removed",snap)}
+  if(ps.length){var date=cur,D=day(),snap2=clone(D);
+    ps.forEach(function(m){if(m.top){m.ref.t="";m.ref.d=false;delete m.ref.ref}else{var i=D.sec.indexOf(m.ref);if(i>=0)D.sec.splice(i,1)}});
+    touch(date);renderDay();
+    showToast(ps.length===1?"Priority removed":ps.length+" priorities removed",function(){days[date]=normDay(snap2);touch(date);if(cur===date)renderDay()})}}
+document.addEventListener("mousedown",function(e){if(marks.length&&!(e.target.closest&&e.target.closest(".tgrip,.pgrip")))clearMarks()});
+document.addEventListener("keydown",function(e){if(!marks.length)return;if(e.key==="Escape"){clearMarks();return}
+  if(e.key!=="Delete"&&e.key!=="Backspace")return;var a=document.activeElement;
+  if(a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))return;e.preventDefault();deleteMarked()});
+/* priorities: top and secondary are one ordered list; the first three are the top priorities */
+function movePrio(src,target,below){var D=day(),seq=D.top.concat(D.sec),si=seq.indexOf(src);if(si<0||src===target)return;
+  seq.splice(si,1);var ti=target?seq.indexOf(target):-1;if(ti<0)seq.push(src);else seq.splice(ti+(below?1:0),0,src);
+  D.top=seq.slice(0,3);while(D.top.length<3)D.top.push({t:"",d:false});
+  D.sec=seq.slice(3).filter(function(r){return r.t.trim()});dragPrio=null;touch(cur);renderDay()}
+function prioDrop(row,r){
+  row.addEventListener("dragover",function(e){if(!dragPrio||dragPrio===r)return;e.preventDefault();e.dataTransfer.dropEffect="move";
+    var b=row.getBoundingClientRect(),below=r?e.clientY>b.top+b.height/2:false;clearDrop();row.classList.add(below?"dropB":"dropA")});
+  row.addEventListener("dragleave",function(e){if(!row.contains(e.relatedTarget))row.classList.remove("dropA","dropB")});
+  row.addEventListener("drop",function(e){if(!dragPrio)return;e.preventDefault();var below=row.classList.contains("dropB");clearDrop();movePrio(dragPrio,r,below)})}
 /* while a step or a project card is being dragged, holding it near the top or bottom edge of the window scrolls the page */
 var dragY=null,scrollRaf=0;
-function autoScroll(){scrollRaf=0;if(!(dragTask||dragId)||dragY===null)return;var z=110,H=window.innerHeight,d=0;
+function autoScroll(){scrollRaf=0;if(!(dragTask||dragId||dragPrio)||dragY===null)return;var z=110,H=window.innerHeight,d=0;
   if(dragY<z)d=-Math.ceil((z-dragY)/z*22);else if(dragY>H-z)d=Math.ceil((dragY-(H-z))/z*22);
   if(d)window.scrollBy(0,d);scrollRaf=requestAnimationFrame(autoScroll)}
-document.addEventListener("dragover",function(e){if(!(dragTask||dragId))return;dragY=e.clientY;if(!scrollRaf)scrollRaf=requestAnimationFrame(autoScroll)},true);
+document.addEventListener("dragover",function(e){if(!(dragTask||dragId||dragPrio))return;dragY=e.clientY;if(!scrollRaf)scrollRaf=requestAnimationFrame(autoScroll)},true);
 document.addEventListener("dragend",function(){dragY=null},true);
 document.addEventListener("drop",function(){dragY=null},true);
 /* completed steps are hidden unless the completed view is on; a done step with open sub-steps stays visible */
@@ -778,8 +848,8 @@ function taskRow(p,t,i){
       else if(e.key==="Backspace"&&!inp.value){e.preventDefault();removeTask(p,i)}
       else if(e.key==="ArrowUp"&&i>0&&inp.selectionStart===0){e.preventDefault();for(var u=i-1;u>=0;u--)if($("t-"+ts[u].id)){focusTask(ts[u].id);break}}
       else if(e.key==="ArrowDown"&&i<ts.length-1&&inp.selectionEnd===inp.value.length){e.preventDefault();for(var w=i+1;w<ts.length;w++)if($("t-"+ts[w].id)){focusTask(ts[w].id);break}}}});
-  var grip=h("span",{class:"grip tgrip",title:"Drag to move this step","aria-hidden":"true",text:"⠿",
-    onmousedown:function(){row.draggable=true},onmouseup:function(){row.draggable=false}});
+  var grip=h("span",{class:"grip tgrip",title:"Drag to move. Click, then press Delete to remove.","aria-hidden":"true",text:"⠿",
+    onmousedown:function(){row.draggable=true},onmouseup:function(){row.draggable=false},onclick:function(){toggleMark({kind:"task",p:p,ref:t,row:row})}});
   row.appendChild(grip);row.appendChild(cb);row.appendChild(inp);
   var open=function(mode){return function(){if(popTask===t.id+":"+mode){closePop();return}popMonth=null;openPop(t,mode)}};
   row.appendChild(h("span",{class:"meta"},[
