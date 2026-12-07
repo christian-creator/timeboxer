@@ -384,6 +384,9 @@ details.fin[open] .caret{transform:rotate(90deg)}
 .cell.today .dnum{background:var(--accent);color:#fff}
 .ev{display:flex;gap:6px;align-items:baseline;text-align:left;font-size:12.5px;line-height:1.3;padding:3px 6px;border-radius:5px;background:var(--hover)}
 .ev:hover{background:var(--line)}
+.ev{cursor:grab}
+.ev.dragcard{opacity:.4}
+.cell.dropcell{background:var(--accent-soft);box-shadow:inset 0 0 0 2px var(--accent)}
 .ev span{min-width:0;overflow-wrap:anywhere}
 .ev.done span{text-decoration:line-through;color:var(--muted)}
 .ev.over span{color:var(--danger)}
@@ -402,7 +405,7 @@ details.fin[open] .caret{transform:rotate(90deg)}
     </div>
   </div>
   <div class="calwrap"><div class="cal" id="cal"></div></div>
-  <p class="legend"><span><i class="dot l"></i>Light</span><span><i class="dot m"></i>Medium</span><span><i class="dot h"></i>Hard</span><span><i class="dot"></i>No effort set</span><span>Deadlines come from your project tasks. A green date has a filled time-box. Click a date to open that day.</span></p>
+  <p class="legend"><span><i class="dot l"></i>Light</span><span><i class="dot m"></i>Medium</span><span><i class="dot h"></i>Hard</span><span><i class="dot"></i>No effort set</span><span>Deadlines come from your project tasks. A green date has a filled time-box. Click a date to open that day. Drag a task to another date to move its deadline.</span></p>
 </main>
 </div>
 
@@ -427,7 +430,7 @@ function h(tag,attrs,kids){var e=document.createElement(tag);for(var k in attrs|
   (kids||[]).forEach(function(c){if(c)e.appendChild(c)});return e}
 
 /* ---------- state ---------- */
-var VERSION="0.23";
+var VERSION="0.25";
 [].forEach.call(document.querySelectorAll(".ver"),function(e){e.textContent="v"+VERSION});
 var MAXDEPTH=4;
 var FONTS=["notion","roboto","classic"];
@@ -473,7 +476,31 @@ function fetchDoc(key){return remote.sb.from("planner_docs").select("data").eq("
 function status(){var el=$("status");
   if(failed){el.dataset.s="local";el.textContent="Not synced, kept on this device";return}
   el.dataset.s=pending?"saving":"ok";el.textContent=pending?"Saving":"Saved"}
-function touch(key){if(key==="board")board.example=false;else markFilled(key);dirty[key]=true;ls(key==="board"?"tb:board":"tb:day:"+key,payload(key));
+/* undo history: every change records what that part (the projects, or one day) looked like just before it.
+   A burst of typing in one field counts as one step. Ctrl/Cmd+Z undoes, Ctrl/Cmd+Shift+Z or Ctrl+Y redoes. */
+var hist=[],redo=[],shadow={},inInput=false;
+document.addEventListener("input",function(){inInput=true},true);document.addEventListener("input",function(){inInput=false});
+function snapKey(key){return clone(key==="board"?board:days[key])}
+function setShadow(key){shadow[key]=snapKey(key)}
+function record(key){var now=Date.now(),a=document.activeElement,el=inInput&&a&&/^(INPUT|TEXTAREA)$/.test(a.tagName)&&a.type!=="checkbox"?a:null,top=hist[hist.length-1];
+  if(shadow[key]!==undefined){
+    if(top&&top.key===key&&el&&top.el===el&&now-top.time<1500)top.time=now;
+    else{hist.push({key:key,before:shadow[key],el:el,time:now});if(hist.length>100)hist.shift()}
+    redo=[]}
+  setShadow(key)}
+function touch(key){record(key);persist(key)}
+function applyState(key,state){
+  if(key==="board"){board=normBoard(state);renderProjects();renderSlots()}
+  else{days[key]=normDay(state);markFilled(key);cur=key;if(location.hash!=="#day"&&location.hash!=="")location.hash="#day";renderDay()}
+  setShadow(key);persist(key)}
+function where(key){return key==="board"?"projects":shortDate(key)}
+function undo(){if(bed)commitEditor();closePop();var e=hist.pop();if(!e){showToast("Nothing to undo");return}
+  redo.push({key:e.key,before:snapKey(e.key)});applyState(e.key,e.before);showToast("Undone ("+where(e.key)+")")}
+function redoIt(){if(bed)commitEditor();closePop();var e=redo.pop();if(!e){showToast("Nothing to redo");return}
+  hist.push({key:e.key,before:snapKey(e.key),el:null,time:0});applyState(e.key,e.before);showToast("Redone ("+where(e.key)+")")}
+document.addEventListener("keydown",function(e){if(!(e.ctrlKey||e.metaKey)||e.altKey)return;var k=e.key.toLowerCase();if(k!=="z"&&k!=="y")return;
+  if(!started||$("app").hidden)return;e.preventDefault();if(k==="y"||e.shiftKey)redoIt();else undo()},true);
+function persist(key){if(key==="board")board.example=false;else markFilled(key);dirty[key]=true;ls(key==="board"?"tb:board":"tb:day:"+key,payload(key));
   if(!timers[key])pending++;clearTimeout(timers[key]);timers[key]=setTimeout(function(){timers[key]=0;push(key)},700);status()}
 function push(key){
   if(!remote){pending=Math.max(0,pending-1);status();return}
@@ -493,13 +520,13 @@ function loadFilled(){remote.sb.from("planner_docs").select("key,data").then(fun
   [].forEach.call(document.querySelectorAll(".week button[data-d]"),function(b){b.classList.toggle("filled",!!filled[b.getAttribute("data-d")])});
   renderCalendar()},function(){})}
 function loadDay(date){
-  if(!days[date]){var l=ls("tb:day:"+date);days[date]=normDay(l);if(dayHas(days[date]))filled[date]=true}
+  if(!days[date]){var l=ls("tb:day:"+date);days[date]=normDay(l);setShadow(date);if(dayHas(days[date]))filled[date]=true}
   if(!remote||fetched[date])return;fetched[date]=true;
   fetchDoc(date).then(function(d){
-    if(d&&!dirty[date]){days[date]=normDay(d);ls("tb:day:"+date,days[date]);markFilled(date);if(cur===date&&!typing())renderDay()}
+    if(d&&!dirty[date]){days[date]=normDay(d);setShadow(date);ls("tb:day:"+date,days[date]);markFilled(date);if(cur===date&&!typing())renderDay()}
     else if(!d&&dirty[date])push(date)},function(){fetched[date]=false})}
 function loadBoard(){fetchDoc("board").then(function(d){
-    if(d&&!dirty.board){board=normBoard(d);ls("tb:board",board);renderProjects();renderSlots()}
+    if(d&&!dirty.board){board=normBoard(d);setShadow("board");ls("tb:board",board);renderProjects();renderSlots()}
     else if(!d&&!board.example){pending++;push("board")}
     status()},function(e){failed=true;console.error("Load failed",e);status()})}
 function typing(){var a=document.activeElement;return a&&$("view-day").contains(a)&&(a.tagName==="INPUT"||a.tagName==="TEXTAREA")&&a.type!=="date"}
@@ -820,10 +847,10 @@ function prioDrop(row,r){
   row.addEventListener("drop",function(e){if(!dragPrio)return;e.preventDefault();var below=row.classList.contains("dropB");clearDrop();movePrio(dragPrio,r,below)})}
 /* while a step or a project card is being dragged, holding it near the top or bottom edge of the window scrolls the page */
 var dragY=null,scrollRaf=0;
-function autoScroll(){scrollRaf=0;if(!(dragTask||dragId||dragPrio)||dragY===null)return;var z=110,H=window.innerHeight,d=0;
+function autoScroll(){scrollRaf=0;if(!(dragTask||dragId||dragPrio||dragEv)||dragY===null)return;var z=110,H=window.innerHeight,d=0;
   if(dragY<z)d=-Math.ceil((z-dragY)/z*22);else if(dragY>H-z)d=Math.ceil((dragY-(H-z))/z*22);
   if(d)window.scrollBy(0,d);scrollRaf=requestAnimationFrame(autoScroll)}
-document.addEventListener("dragover",function(e){if(!(dragTask||dragId||dragPrio))return;dragY=e.clientY;if(!scrollRaf)scrollRaf=requestAnimationFrame(autoScroll)},true);
+document.addEventListener("dragover",function(e){if(!(dragTask||dragId||dragPrio||dragEv))return;dragY=e.clientY;if(!scrollRaf)scrollRaf=requestAnimationFrame(autoScroll)},true);
 document.addEventListener("dragend",function(){dragY=null},true);
 document.addEventListener("drop",function(){dragY=null},true);
 /* completed steps are hidden unless the completed view is on; a done step with open sub-steps stays visible */
@@ -906,13 +933,22 @@ function renderCalendar(){
   var c=$("cal");c.textContent="";
   ["Mon","Tue","Wed","Thu","Fri","Sat","Sun"].forEach(function(w){c.appendChild(h("div",{class:"label wd",text:w}))});
   monthCells(calYM.y,calYM.m).forEach(function(d){var s=iso(d);
-    var cell=h("div",{class:"cell"+(d.getMonth()!==calYM.m?" out":"")+(s===today?" today":"")+(filled[s]?" filled":"")},[
+    var cell=h("div",{class:"cell"+(d.getMonth()!==calYM.m?" out":"")+(s===today?" today":"")+(filled[s]?" filled":""),
+      ondragover:function(e){if(!dragEv||dragEv.t.due===s)return;e.preventDefault();e.dataTransfer.dropEffect="move";
+        if(!cell.classList.contains("dropcell")){clearCalDrop();cell.classList.add("dropcell")}},
+      ondragleave:function(e){if(!cell.contains(e.relatedTarget))cell.classList.remove("dropcell")},
+      ondrop:function(e){if(!dragEv)return;e.preventDefault();clearCalDrop();var t=dragEv.t;dragEv=null;if(t.due===s)return;
+        var snap=clone(board.projects);t.due=s;changed();showUndo("Deadline moved to "+shortDate(s),snap)}},[
       h("button",{class:"dnum",text:String(d.getDate()),"aria-label":"Open "+d.toDateString(),onclick:function(){setDate(s);location.hash="#day"}})]);
     (by[s]||[]).forEach(function(x){
-      cell.appendChild(h("button",{class:"ev"+(x.t.d||x.p.done?" done":s<today?" over":""),title:(x.p.name||"Untitled project")+(x.t.s?" \u00B7 "+SIZES[x.t.s]:""),
+      cell.appendChild(h("button",{class:"ev"+(x.t.d||x.p.done?" done":s<today?" over":""),draggable:"true",title:(x.p.name||"Untitled project")+(x.t.s?" \u00B7 "+SIZES[x.t.s]:"")+" \u00B7 drag to another date to move the deadline",
+        ondragstart:function(e){dragEv=x;e.currentTarget.classList.add("dragcard");e.dataTransfer.effectAllowed="move";try{e.dataTransfer.setData("text/plain",x.t.id)}catch(z){}},
+        ondragend:function(e){dragEv=null;e.currentTarget.classList.remove("dragcard");clearCalDrop()},
         onclick:function(){location.hash="#projects";setTimeout(function(){focusTask(x.t.id)},0)}},
         [h("i",{class:"dot "+(x.t.s||"")}),h("span",{text:x.t.t})]))});
     c.appendChild(cell)})}
+var dragEv=null;
+function clearCalDrop(){[].forEach.call(document.querySelectorAll(".dropcell"),function(c){c.classList.remove("dropcell")})}
 function calMove(n){var d=new Date(calYM.y,calYM.m+n,1);calYM={y:d.getFullYear(),m:d.getMonth()};renderCalendar()}
 $("cprev").onclick=function(){calMove(-1)};$("cnext").onclick=function(){calMove(1)};
 $("ctoday").onclick=function(){calYM=null;renderCalendar()};
@@ -1015,7 +1051,7 @@ function showAuth(){$("app").hidden=true;$("auth").hidden=false}
 function enter(session){if(!session||recovering)return;$("auth").hidden=true;$("app").hidden=false;if(started)return;started=true;start(session.user)}
 function start(user){
   remote={sb:sb,uid:user.id};PFX=user.id+":";$("whoami").textContent=(user.email||"Signed in").replace("@timeboxer.local","");
-  var lb=ls("tb:board");board=lb&&lb.projects?normBoard(lb):exampleBoard();days={};fetched={};dirty={};
+  var lb=ls("tb:board");board=lb&&lb.projects?normBoard(lb):exampleBoard();days={};fetched={};dirty={};hist=[];redo=[];shadow={};setShadow("board");
   filled={};loadDay(cur);renderDay();renderProjects();route();status();loadBoard();loadFilled()}
 $("aswap").onclick=function(){setMode(mode==="in"?"up":"in")};
 $("aforgot").onclick=function(){setMode("reset")};
